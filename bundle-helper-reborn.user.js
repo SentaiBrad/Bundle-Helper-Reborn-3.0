@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.63
+// @version         3.0.64
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://dailyindiegame.com/*
 // @match           *://sgtools.info/*
@@ -2328,14 +2328,33 @@ Copyright 2026, SentaiBrad
 					background: #FFF;
 				}
 			`);
+			// Bundle games: IndieGala serves their covers from its own CDN, named by
+			// the Steam app ID ("bundle_games/20261118/5013790.jpg"; the same game's
+			// pictures from Steam's server carry that ID). Covers still on Steam's
+			// server keep their ID in the address as before. The Steam button goes
+			// bottom-right on the cover.
+			GM_addStyle(`
+				.bundle-page-tier-item-outer figure {
+					position: relative;
+				}
+				.bundle-page-tier-item-outer figure > .bh_steamlink {
+					position: absolute;
+					right: 4px;
+					bottom: 4px;
+					z-index: 10;
+					line-height: 0;
+				}
+			`);
 			markElements({
 				rootSelector: ".bundle-page-tier-games",
 				itemSelector: "img.img-fit",
-				itemStringExtractor: (img) => img.src,
+				itemStringExtractor: (img) => {
+					const id = (img.getAttribute("src") ?? "").match(/\/bundle_games\/\d+\/(\d+)\.\w+/)?.[1];
+					return id ? `/app/${id}` : img.src;
+				},
 				closestSelector: ".bundle-page-tier-item-outer",
 				addSteamLinkFunc: (item, closest, link) => {
-					link.style.position = "relative";
-					link.style.zIndex = "99";
+					item.closest("figure")?.append(link);
 				},
 			});
 			GM_addStyle(`

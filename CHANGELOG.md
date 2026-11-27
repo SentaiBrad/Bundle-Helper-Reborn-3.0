@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.64
+
+- **IndieGala bundle pages are marked again.** IndieGala now serves the bundle games' covers from its own servers, named by the game's Steam ID, instead of from Steam's, so the script found the games but no Steam IDs. It reads them from the new image names now.
+- **IndieGala bundle games get their Steam button,** bottom-right on the cover. The button was made but never added to the page.
+
 ## 3.0.63
 
 - **Kinguin, Gamivo, Difmark and GameSeal home pages are marked.** 3.0.62 only covered their store listings; each home page builds its game rows with cards of its own, which the script didn't look at. Rows that load as you scroll are marked too.
