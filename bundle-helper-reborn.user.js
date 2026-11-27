@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.62
+// @version         3.0.63
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://dailyindiegame.com/*
 // @match           *://sgtools.info/*
@@ -1827,7 +1827,21 @@ Copyright 2026, SentaiBrad
 					if (!cover || !name) continue;
 					markKeyShopCard(card, cover, name, "Difmark card title, looked up on Steam");
 				}
+				// Home page cards: their own layout, with the price bar along the
+				// bottom of the cover, so the Steam button sits just above it.
+				noteRule("Difmark home page cards (.catalog-card__item-flex-wrap)", document.querySelectorAll(".catalog-card__item-flex-wrap").length);
+				for (const card of document.querySelectorAll(".catalog-card__item-flex-wrap:not(.bh_already_processed)")) {
+					const cover = card.querySelector(".catalog-card__img-wrap-container");
+					const name = bracketPlatformGameName(card.querySelector(".catalog-card__card-link")?.textContent.trim() ?? "");
+					if (!cover || !name) continue;
+					markKeyShopCard(card, cover, name, "Difmark home page card, looked up on Steam");
+				}
 			}
+			GM_addStyle(`
+				.catalog-card__img-wrap-container > .bh_steamlink.bh_cover_steamlink {
+					bottom: 42px;
+				}
+			`);
 			watchAllForChanges("body", processDifmark, 1000);
 		},
 		"eneba.com": function() {
@@ -2138,12 +2152,14 @@ Copyright 2026, SentaiBrad
 			, 2000);
 		},
 		"gameseal.com": function() {
-			// Listings: product cards matched by name, "PEAK (PC)". The menus hold
-			// hidden copies of product cards, so only the listing's are used.
+			// Listings and the home page's sliders: product cards matched by name,
+			// "PEAK (PC)". The menus hold hidden copies of product cards
+			// (.box-megamenu), which are skipped.
 			document.body.classList.add("bh_basic_style");
+			const cardSelector = ".card.product-box:not(.box-megamenu)";
 			function processGameSeal() {
-				noteRule("GameSeal product cards (.cms-listing-row .product-box)", document.querySelectorAll(".cms-listing-row .card.product-box").length);
-				for (const card of document.querySelectorAll(".cms-listing-row .card.product-box:not(.bh_already_processed)")) {
+				noteRule("GameSeal product cards (.product-box, not in menus)", document.querySelectorAll(cardSelector).length);
+				for (const card of document.querySelectorAll(`${cardSelector}:not(.bh_already_processed)`)) {
 					const cover = card.querySelector(".product-image-wrapper");
 					const name = bracketPlatformGameName(card.querySelector(".product-name")?.textContent.trim() ?? "");
 					if (!cover || !name) continue;
@@ -2159,19 +2175,22 @@ Copyright 2026, SentaiBrad
 				/* A link over the whole tile (layer 1) opens the product. The
 				   marked cover goes above it so the Steam button can be clicked,
 				   and lets every other click through to that link. */
-				app-product-tile app-product-cover.bh_card {
+				app-product-tile app-product-cover.bh_card,
+				app-product-smart-tile app-product-cover.bh_card {
 					z-index: 2;
 					pointer-events: none;
 				}
-				app-product-tile app-product-cover .bh_steamlink {
+				app-product-tile app-product-cover .bh_steamlink,
+				app-product-smart-tile app-product-cover .bh_steamlink {
 					pointer-events: auto;
 				}
 			`);
+			// Listing tiles (name in an h2) and the home page's larger tiles (name in an h3).
 			function processGamivo() {
-				noteRule("Gamivo product tiles (app-product-tile)", document.querySelectorAll("app-product-tile").length);
-				for (const card of document.querySelectorAll("app-product-tile:not(.bh_already_processed)")) {
+				noteRule("Gamivo product tiles (app-product-tile, app-product-smart-tile)", document.querySelectorAll("app-product-tile, app-product-smart-tile").length);
+				for (const card of document.querySelectorAll("app-product-tile:not(.bh_already_processed), app-product-smart-tile:not(.bh_already_processed)")) {
 					const cover = card.querySelector("app-product-cover");
-					const name = keyShopGameName(card.querySelector(".headline__name h2, h2")?.textContent.trim() ?? "");
+					const name = keyShopGameName(card.querySelector(".headline__name h2, .headline__name h3")?.textContent.trim() ?? "");
 					if (!cover || !name) continue;
 					markKeyShopCard(card, cover, name, "Gamivo tile title, looked up on Steam");
 				}
@@ -2370,9 +2389,13 @@ Copyright 2026, SentaiBrad
 			watchAllForChanges("body", processItchTiles, 2000);
 		},
 		"kinguin.net": function() {
-			// Listings and search: product cards matched by name. Kinguin has no
-			// Steam IDs on the page; its class names are generated, so only its
-			// data-cy attributes are used.
+			// Listings, search and the home page's rows: product cards matched by
+			// name. Kinguin has no Steam IDs on the page; its class names are
+			// generated, so only its data-cy and data-testid attributes are used.
+			// Listing cards are [data-cy=productCard] with the name in an h3; home
+			// page cards are links with a data-testid like
+			// "recommended-product-…", the name in a carousel-item-product-name
+			// and the cover in the box just before it.
 			document.body.classList.add("bh_basic_style");
 			function processKinguin() {
 				noteRule("Kinguin product cards ([data-cy=productCard])", document.querySelectorAll('[data-cy="productCard"]').length);
@@ -2381,6 +2404,14 @@ Copyright 2026, SentaiBrad
 					const name = keyShopGameName(card.querySelector("h3")?.textContent.trim() ?? "");
 					if (!cover || !name) continue;
 					markKeyShopCard(card, cover, name, "Kinguin card title, looked up on Steam");
+				}
+				noteRule("Kinguin home page cards (a[data-testid*=-product-])", document.querySelectorAll('a[data-testid*="-product-"]').length);
+				for (const card of document.querySelectorAll('a[data-testid*="-product-"]:not(.bh_already_processed)')) {
+					const nameElem = card.querySelector('[data-testid="carousel-item-product-name"]');
+					const cover = nameElem?.parentElement?.previousElementSibling;
+					const name = keyShopGameName(nameElem?.textContent.trim() ?? "");
+					if (!cover?.querySelector("img") || !name) continue;
+					markKeyShopCard(card, cover, name, "Kinguin home page card, looked up on Steam");
 				}
 			}
 			watchAllForChanges("body", processKinguin, 1000);

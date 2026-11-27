@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.63
+
+- **Kinguin, Gamivo, Difmark and GameSeal home pages are marked.** 3.0.62 only covered their store listings; each home page builds its game rows with cards of its own, which the script didn't look at. Rows that load as you scroll are marked too.
+
 ## 3.0.62
 
 - **New key shops: Kinguin, Gamivo and Difmark.** Their store listings are marked like Eneba's: each game's name is looked up on Steam, whatever launcher or console the key is for, with the frame, label and Steam button on the cover.
