@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.61
+// @version         3.0.62
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://dailyindiegame.com/*
 // @match           *://sgtools.info/*
@@ -24,7 +24,13 @@
 // @match           *://www.hrkgame.com/*
 // @match           *://gameseal.com/*
 // @match           *://www.gameseal.com/*
+// @match           *://gamivo.com/*
+// @match           *://www.gamivo.com/*
+// @match           *://difmark.com/*
+// @match           *://www.difmark.com/*
 // @match           *://itch.io/*
+// @match           *://kinguin.net/*
+// @match           *://www.kinguin.net/*
 // @match           *://tiltify.com/*
 // @match           *://www.tiltify.com/*
 // @match           *://g2a.com/*
@@ -1665,6 +1671,80 @@ Copyright 2026, SentaiBrad
 	}
 
 	//////////////////////////////////////////////////
+	// Key shop names (Eneba, Kinguin, Gamivo, Difmark, GameSeal)
+	//
+	// Key shops sell keys for every launcher and console under names that add
+	// the kind of key, the platform and the region. Keys for other launchers
+	// and consoles are matched on Steam too, to show games already owned
+	// there. Each function returns the game name, or "" for anything that
+	// isn't a game.
+
+	const keyShopKeyType = new RegExp("[\\s-]+(pc[\\s-]+)?(" + [
+		"steam", "gog(\\.com)?", "epic games", "ea app", "origin", "ubisoft connect", "uplay",
+		"rockstar( games)?( launcher)?", "battle\\.net", "xbox( live)?", "microsoft store",
+		"psn", "playstation( network)?", "nintendo( eshop)?", "eshop",
+	].join("|") + ")[\\s-]+(cd[\\s-]+)?(key|gift|altergift|code)\\b.*$", "i");
+	const keyShopPlatform = /\s*\((pc|mac|linux|windows|pc\/mac|dlc|xbox[^)]*|ps[45][^)]*|playstation[^)]*|nintendo[^)]*|switch[^)]*)\)/gi;
+
+	// Names that end with the kind of key and the region: "HELLDIVERS 2 Steam
+	// Key (PC) GLOBAL", "DOOM + DOOM II (PC) GOG Key GLOBAL". "" for accounts,
+	// gift cards and anything else without a kind of key (a page heading that
+	// isn't a product).
+	function keyTypeGameName(title) {
+		const cleaned = title.replace(keyShopPlatform, " ").replace(/\s+/g, " ").trim();
+		if (!keyShopKeyType.test(cleaned)) return "";
+		const name = cleaned.replace(keyShopKeyType, "").trim();
+		// Mystery keys ("1 Random Steam Key") and gift cards aren't a game.
+		if (/^(\d+x?\s+)?random(\s+\d+)?$/i.test(name) || /\b(gift card|wallet)\b/i.test(name)) return "";
+		return name;
+	}
+
+	// Products that aren't one game: mystery and random keys, gift and wallet
+	// cards, game currency, subscriptions.
+	function isNotAGame(name) {
+		return /\b(mystery|random|gift card|wallet|top-?up|robux|v-bucks|diamonds|game pass|subscription|membership)\b/i.test(name);
+	}
+
+	// A region before the platform or the kind of key: "Baldur's Gate 3 EU PC
+	// Steam Altergift", "Football Manager 27 EU (without RU/CIS) PC Steam CD
+	// Key". Upper case only, so "Among Us" stays.
+	const keyShopRegion = /\s+(EU|US|NA|UK|ROW|EMEA|LATAM|GLOBAL|Global|Worldwide)(\s+\([^)]*\))?(?=\s+(PC\s+)?[A-Za-z.]+\s+(CD\s+)?(Key|Gift|Altergift|Code)\b)/g;
+
+	// Kinguin and Gamivo: names with the kind of key, sometimes a region before it.
+	function keyShopGameName(title) {
+		const name = keyTypeGameName(title.replace(keyShopRegion, ""));
+		return isNotAGame(name) ? "" : name;
+	}
+
+	// Difmark and GameSeal: the platform in brackets and sometimes a region
+	// after it, with no kind of key: "PEAK (PC) Global".
+	function bracketPlatformGameName(title) {
+		const name = title.replace(keyShopPlatform, " ").replace(/\s+(Global|GLOBAL|EU|US|NA|UK|ROW|Worldwide)\s*$/, "").replace(/\s+/g, " ").trim();
+		return isNotAGame(name) ? "" : name;
+	}
+
+	// Marks one key shop card: looks its name up on Steam, then puts the frame,
+	// the label and the Steam button (bottom-right) on its cover box. The
+	// frame and label go right after the image, on the same layer, so they
+	// show over the picture while the shop's badges after it (discounts,
+	// "GIFT") stay on top of them.
+	function markKeyShopCard(card, cover, name, source) {
+		card.classList.add("bh_already_processed", "bh_keyshop_card");
+		lookUpAndMark(card, name, source, (match) => {
+			makeCard(cover);
+			cover.style.setProperty("--bh-layer", "auto");
+			const image = [...cover.children].find((child) => child.matches("img") || child.querySelector("img"));
+			const marking = [cover.querySelector(":scope > bh-frame"), cover.querySelector(":scope > bh-label")];
+			if (image) image.after(...marking);
+			else cover.prepend(...marking);
+			markMatch(card, match, (link) => {
+				link.classList.add("bh_cover_steamlink");
+				cover.appendChild(link);
+			});
+		});
+	}
+
+	//////////////////////////////////////////////////
 	// Site handlers, by host. Each starts with a note on the pages it covers.
 
 	const siteMapping = {
@@ -1734,6 +1814,22 @@ Copyright 2026, SentaiBrad
 				},
 			});
 		},
+		"difmark.com": function() {
+			// Catalog pages (Steam games, other launchers, DLC): product cards matched by name, "Factorio (PC)".
+			// Every card is on the page twice, for the grid view and the list view,
+			// each with its own title and cover classes; both are marked.
+			document.body.classList.add("bh_basic_style");
+			function processDifmark() {
+				noteRule("Difmark product cards (.catalog-card__item)", document.querySelectorAll(".catalog-card__item").length);
+				for (const card of document.querySelectorAll(".catalog-card__item:not(.bh_already_processed)")) {
+					const cover = card.querySelector(".catalog-card__img, .product-card__link");
+					const name = bracketPlatformGameName(card.querySelector(".catalog-card__item-title, .product-card__title")?.textContent.trim() ?? "");
+					if (!cover || !name) continue;
+					markKeyShopCard(card, cover, name, "Difmark card title, looked up on Steam");
+				}
+			}
+			watchAllForChanges("body", processDifmark, 1000);
+		},
 		"eneba.com": function() {
 			// Steam key listings, search and product pages: cards found from links titled with "Steam", matched by name.
 			// Eneba has no Steam IDs on the page, so items are matched by title
@@ -1772,26 +1868,7 @@ Copyright 2026, SentaiBrad
 				}
 			`);
 
-			// Eneba titles end with the kind of key and the region: "HELLDIVERS 2
-			// Steam Key (PC) GLOBAL", "DOOM + DOOM II (PC) GOG Key GLOBAL". Keys for
-			// other launchers and consoles are matched on Steam too, to show games
-			// already owned there. Returns the game name, or "" for anything else:
-			// accounts, gift cards, page headings that aren't a product.
-			const enebaKeyType = new RegExp("[\\s-]+(pc[\\s-]+)?(" + [
-				"steam", "gog(\\.com)?", "epic games", "ea app", "origin", "ubisoft connect", "uplay",
-				"rockstar( games)?( launcher)?", "battle\\.net", "xbox( live)?", "microsoft store",
-				"psn", "playstation( network)?", "nintendo( eshop)?", "eshop",
-			].join("|") + ")[\\s-]+(cd[\\s-]+)?(key|gift|altergift|code)\\b.*$", "i");
-			const enebaPlatform = /\s*\((pc|mac|linux|windows|pc\/mac|dlc|xbox[^)]*|ps[45][^)]*|playstation[^)]*|nintendo[^)]*|switch[^)]*)\)/gi;
-
-			function enebaGameName(title) {
-				const cleaned = title.replace(enebaPlatform, " ").replace(/\s+/g, " ").trim();
-				if (!enebaKeyType.test(cleaned)) return "";
-				const name = cleaned.replace(enebaKeyType, "").trim();
-				// Mystery keys ("1 Random Steam Key") and gift cards aren't a game.
-				if (/^(\d+x?\s+)?random(\s+\d+)?$/i.test(name) || /\b(gift card|wallet)\b/i.test(name)) return "";
-				return name;
-			}
+			const enebaGameName = keyTypeGameName;
 
 			// Largest ancestor (up to 8 levels) that still contains only this
 			// product's links and has an image.
@@ -2061,9 +2138,45 @@ Copyright 2026, SentaiBrad
 			, 2000);
 		},
 		"gameseal.com": function() {
-			// Steam links in product cards (guessed selectors, never checked live).
+			// Listings: product cards matched by name, "PEAK (PC)". The menus hold
+			// hidden copies of product cards, so only the listing's are used.
 			document.body.classList.add("bh_basic_style");
-			markBySteamHref("body", ".product, .game-card, article, li");
+			function processGameSeal() {
+				noteRule("GameSeal product cards (.cms-listing-row .product-box)", document.querySelectorAll(".cms-listing-row .card.product-box").length);
+				for (const card of document.querySelectorAll(".cms-listing-row .card.product-box:not(.bh_already_processed)")) {
+					const cover = card.querySelector(".product-image-wrapper");
+					const name = bracketPlatformGameName(card.querySelector(".product-name")?.textContent.trim() ?? "");
+					if (!cover || !name) continue;
+					markKeyShopCard(card, cover, name, "GameSeal card title, looked up on Steam");
+				}
+			}
+			watchAllForChanges("body", processGameSeal, 1000);
+		},
+		"gamivo.com": function() {
+			// Listings and search: product tiles matched by name, "Bodycam Steam Gift".
+			document.body.classList.add("bh_basic_style");
+			GM_addStyle(`
+				/* A link over the whole tile (layer 1) opens the product. The
+				   marked cover goes above it so the Steam button can be clicked,
+				   and lets every other click through to that link. */
+				app-product-tile app-product-cover.bh_card {
+					z-index: 2;
+					pointer-events: none;
+				}
+				app-product-tile app-product-cover .bh_steamlink {
+					pointer-events: auto;
+				}
+			`);
+			function processGamivo() {
+				noteRule("Gamivo product tiles (app-product-tile)", document.querySelectorAll("app-product-tile").length);
+				for (const card of document.querySelectorAll("app-product-tile:not(.bh_already_processed)")) {
+					const cover = card.querySelector("app-product-cover");
+					const name = keyShopGameName(card.querySelector(".headline__name h2, h2")?.textContent.trim() ?? "");
+					if (!cover || !name) continue;
+					markKeyShopCard(card, cover, name, "Gamivo tile title, looked up on Steam");
+				}
+			}
+			watchAllForChanges("body", processGamivo, 1000);
 		},
 		"hrkgame.com": function() {
 			// Steam links in product cards (guessed selectors, never checked live).
@@ -2255,6 +2368,22 @@ Copyright 2026, SentaiBrad
 			}
 
 			watchAllForChanges("body", processItchTiles, 2000);
+		},
+		"kinguin.net": function() {
+			// Listings and search: product cards matched by name. Kinguin has no
+			// Steam IDs on the page; its class names are generated, so only its
+			// data-cy attributes are used.
+			document.body.classList.add("bh_basic_style");
+			function processKinguin() {
+				noteRule("Kinguin product cards ([data-cy=productCard])", document.querySelectorAll('[data-cy="productCard"]').length);
+				for (const card of document.querySelectorAll('[data-cy="productCard"]:not(.bh_already_processed)')) {
+					const cover = card.querySelector("img")?.parentElement;
+					const name = keyShopGameName(card.querySelector("h3")?.textContent.trim() ?? "");
+					if (!cover || !name) continue;
+					markKeyShopCard(card, cover, name, "Kinguin card title, looked up on Steam");
+				}
+			}
+			watchAllForChanges("body", processKinguin, 1000);
 		},
 		"sgtools.info": function() {
 			// Tables with Steam links, and deals with Steam images.
@@ -3135,10 +3264,12 @@ Copyright 2026, SentaiBrad
 			bh-frame, bh-label {
 				z-index: var(--bh-layer, 6);
 			}
+			/* !important: some shops set pointer-events on everything in their
+			   grid (Difmark), and the marking must never take a click. */
 			bh-frame {
 				position: absolute;
 				inset: 0;
-				pointer-events: none;
+				pointer-events: none !important;
 				box-sizing: border-box;
 				border: var(--bh-outline-width) var(--bh-outline-style) var(--bh-color);
 				border-radius: inherit;
@@ -3148,7 +3279,7 @@ Copyright 2026, SentaiBrad
 				top: 0;
 				left: 0;
 				right: var(--bh-band-right, 0);   /* sites can keep room for their own buttons */
-				pointer-events: none;
+				pointer-events: none !important;
 				box-sizing: border-box;
 				padding: 6px 12px;
 				text-align: right;
@@ -3237,6 +3368,21 @@ Copyright 2026, SentaiBrad
 			.bh_steamlink svg {
 				width: var(--bh-steamlink-size);
 				height: var(--bh-steamlink-size);
+			}
+			/* Key shop cards (markKeyShopCard): marked on the cover, so no
+			   outline on the card; the Steam button bottom-right of the cover. */
+			.bh_basic_style .bh_keyshop_card.bh_owned,
+			.bh_basic_style .bh_keyshop_card.bh_wished,
+			.bh_basic_style .bh_keyshop_card.bh_ignored,
+			.bh_basic_style .bh_keyshop_card.bh_partial {
+				outline: none !important;
+			}
+			.bh_steamlink.bh_cover_steamlink {
+				position: absolute !important;
+				right: 4px;
+				bottom: 4px;
+				z-index: 7 !important;
+				line-height: 0;
 			}
 		`);
 	}

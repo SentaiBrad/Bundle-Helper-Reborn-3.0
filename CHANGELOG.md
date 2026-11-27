@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.0.62
+
+- **New key shops: Kinguin, Gamivo and Difmark.** Their store listings are marked like Eneba's: each game's name is looked up on Steam, whatever launcher or console the key is for, with the frame, label and Steam button on the cover.
+- **GameSeal works.** It had guessed rules that never found anything; its store listings are now marked the same way.
+- On all four, Steam accounts, mystery and random keys, gift and wallet cards, game currency and subscriptions are left alone. The shops' own badges (discounts, "GIFT", the platform) stay on top of the label.
+- **The marking never takes a click,** on any site. Some shops (Difmark) made the frame catch clicks meant for the product.
+
 ## 3.0.61
 
 Matching names:
