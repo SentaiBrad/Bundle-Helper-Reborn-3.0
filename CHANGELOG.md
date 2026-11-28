@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.65
+
+- **New site: Green Man Gaming Bundles.** The script didn't run on greenmangamingbundles.com at all. Bundle pages are now marked: each game's name is looked up on Steam, with the frame, label and Steam button on its cover. The Steam button doesn't also open Green Man Gaming's product popup; clicking the game still does.
+
 ## 3.0.64
 
 - **IndieGala bundle pages are marked again.** IndieGala now serves the bundle games' covers from its own servers, named by the game's Steam ID, instead of from Steam's, so the script found the games but no Steam IDs. It reads them from the new image names now.

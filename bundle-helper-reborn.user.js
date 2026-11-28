@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.64
+// @version         3.0.65
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://dailyindiegame.com/*
 // @match           *://sgtools.info/*
@@ -24,6 +24,8 @@
 // @match           *://www.hrkgame.com/*
 // @match           *://gameseal.com/*
 // @match           *://www.gameseal.com/*
+// @match           *://greenmangamingbundles.com/*
+// @match           *://www.greenmangamingbundles.com/*
 // @match           *://gamivo.com/*
 // @match           *://www.gamivo.com/*
 // @match           *://difmark.com/*
@@ -2196,6 +2198,32 @@ Copyright 2026, SentaiBrad
 				}
 			}
 			watchAllForChanges("body", processGamivo, 1000);
+		},
+		"greenmangamingbundles.com": function() {
+			// Bundle pages: the bundle's games matched by name, like Humble. No Steam
+			// IDs on the page. Clicking a game opens Green Man Gaming's product
+			// popup, from a listener that runs before the click reaches the Steam
+			// button, so stopping the click there is too late. The popup announces
+			// itself first (Bootstrap's cancelable "show.bs.modal"); it's cancelled
+			// when the click that caused it started on a Steam button.
+			document.body.classList.add("bh_basic_style");
+			let steamButtonClickedAt = 0;
+			window.addEventListener("click", guard("Green Man Gaming popup", (ev) => {
+				if (ev.target instanceof Element && ev.target.closest(".bh_steamlink")) steamButtonClickedAt = Date.now();
+			}), true);
+			document.addEventListener("show.bs.modal", guard("Green Man Gaming popup", (ev) => {
+				if (Date.now() - steamButtonClickedAt < 500) ev.preventDefault();
+			}), true);
+			function processGmgBundle() {
+				noteRule("Green Man Gaming bundle games (figure.bundle-item)", document.querySelectorAll("figure.bundle-item").length);
+				for (const card of document.querySelectorAll("figure.bundle-item:not(.bh_already_processed)")) {
+					const cover = card.querySelector(".image");
+					const name = (card.querySelector(".game-title")?.textContent ?? cover?.querySelector("img")?.alt ?? "").trim();
+					if (!cover || !name) continue;
+					markKeyShopCard(card, cover, name, "Green Man Gaming bundle game, looked up on Steam");
+				}
+			}
+			watchAllForChanges("body", processGmgBundle, 1000);
 		},
 		"hrkgame.com": function() {
 			// Steam links in product cards (guessed selectors, never checked live).
