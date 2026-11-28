@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.79
+// @version         3.0.80
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://dailyindiegame.com/*
 // @match           *://gg.deals/*
@@ -1959,6 +1959,7 @@ Copyright 2026, SentaiBrad
 		rootSelector = "body",
 		itemSelector = "a[href*='store.steampowered.com/']",
 		itemStringExtractor = (a) => a.href,
+		itemNameExtractor = (item) => item.alt || item.title || item.textContent,
 		closestSelector = "*",
 		addSteamLinkFunc = (item, closest, steamLink) => {},
 	}) {
@@ -1986,10 +1987,12 @@ Copyright 2026, SentaiBrad
 				}
 				closest.classList.add("bh_already_processed");
 
-				const {app, sub} = parseStringForSteamId(data);
-				if (app || sub) {
-					const match = app ? {type: "app", id: app} : {type: "sub", id: sub};
-					recordItem(item.alt || item.title || item.textContent || data, "Steam ID on the page", match);
+				// The extractor gives a Steam address, or a match the site worked out
+				// itself (an edition: {type: "app", id, edition: true}).
+				const {app, sub} = typeof data === "object" ? {} : parseStringForSteamId(data);
+				if (app || sub || typeof data === "object") {
+					const match = typeof data === "object" ? data : app ? {type: "app", id: app} : {type: "sub", id: sub};
+					recordItem(itemNameExtractor(item) || (typeof data === "object" ? `${data.type} ${data.id}` : data), "Steam ID on the page", match);
 					itemsWithSteamId++;
 					applyMarking(closest, match);
 					addSteamLinkFunc?.(item, closest, createSteamLink(match.type, match.id));
@@ -2919,17 +2922,34 @@ Copyright 2026, SentaiBrad
 			watchAllForChanges("body", processPage, 2000);
 		},
 		"indiegala.com": function() {
-			// Store, bundle and search pages: Steam app IDs in data-prod-id, and bundle images.
+			// Store tiles and game pages: Steam app IDs in data-prod-id and the game
+			// page's address ("/store/game/<name>/<app ID>"). Bundle pages: covers.
 			document.body.classList.add("bh_basic_style");
-			markElements({
-				rootSelector: ".store-product-main-container.product-main-container .product",
-				itemSelector: "a[data-prod-id]",
-				itemStringExtractor: (a) => "/app/" + a.dataset.prodId,
-				closestSelector: "figcaption",
-				addSteamLinkFunc: (item, closest, link) => {
-					closest.insertAdjacentElement("afterbegin", link);
-				},
-			});
+			// IndieGala adds a suffix to some IDs: a region ("1963680_us") is the
+			// same game, anything else is an edition of it ("2916700_deluxe"),
+			// partly owned when the game is owned.
+			function indieGalaMatch(prodId) {
+				const [, id, suffix] = /^(\d+)(?:_(\w+))?$/.exec(prodId ?? "") ?? [];
+				if (!id) return null;
+				if (!suffix || /^(us|eu|uk|row|ww|global|na|latam|asia|ru|cis|tr|ar|br|in)$/i.test(suffix)) return {type: "app", id: Number(id)};
+				return {type: "app", id: Number(id), edition: true};
+			}
+			// Game page: the title heading is marked, the Steam button after it.
+			GM_addStyle(`
+				.bh_indiegala_heading > .bh_steamlink {
+					display: inline-block;
+					margin-left: 0.4em;
+					vertical-align: middle;
+					line-height: 0;
+				}
+			`);
+			const gamePageMatch = indieGalaMatch(/^\/store\/game\/[^/]+\/([^/?#]+)/.exec(location.pathname)?.[1]);
+			const heading = document.querySelector(".store-product-header-flex h1");
+			if (gamePageMatch && heading && !heading.classList.contains("bh_already_processed")) {
+				heading.classList.add("bh_already_processed", "bh_indiegala_heading");
+				recordItem(heading.textContent.trim(), "Steam ID in the page address", gamePageMatch);
+				markMatch(heading, gamePageMatch, (link) => heading.appendChild(link));
+			}
 			GM_addStyle(`
 				.main-list-results-item figcaption {
 					background: transparent;
@@ -2943,11 +2963,12 @@ Copyright 2026, SentaiBrad
 					right: 10px;
 				}
 			`);
-			watchAllForChanges(".main-list-results", function() {
+			// Store and search tiles.
+			watchAllForChanges("body", function() {
 				markElements({
-					rootSelector: ".main-list-results",
-					itemSelector: "a[data-prod-id]",
-					itemStringExtractor: (a) => "/app/" + a.dataset.prodId,
+					itemSelector: ".main-list-results-item-margin a[data-prod-id]",
+					itemStringExtractor: (a) => indieGalaMatch(a.dataset.prodId),
+					itemNameExtractor: (a) => a.dataset.prodTitle,
 					closestSelector: ".main-list-results-item-margin",
 					addSteamLinkFunc: (item, closest, link) => {
 						closest.querySelector("div.flex").insertAdjacentElement("afterbegin", link);

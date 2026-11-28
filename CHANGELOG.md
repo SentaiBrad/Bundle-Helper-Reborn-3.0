@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.0.80
+
+- **IndieGala's store and game pages are marked again.** IndieGala changed both: store tiles no longer sit in the box the script looked in, and game pages no longer have the old product box. Store tiles are found by themselves now (the Steam ID is still in their add-to-cart button), and a game page's title is marked from the Steam ID in the page's address, with the Steam button after it.
+- IndieGala's editions ("…_deluxe" in the ID) are partly owned when you own the game, like editions elsewhere; region versions ("…_us") are the game itself.
+- Site handlers can now give the shared marking code a Steam match they worked out themselves (an edition), and a name for the debug view's item list.
+
 ## 3.0.79
 
 - **Lighter on every site.** The page watcher no longer scans the page again after the script's own changes (its classes, frames, labels, Steam buttons and the panel); only the site's changes start a scan. Fanatical's deals page went from about 20 scans to 5, with the same marking.
