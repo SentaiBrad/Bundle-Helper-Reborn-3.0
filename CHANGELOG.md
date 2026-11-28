@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.76
+
+- **Page fill on Eneba, GameSeal and AllKeyShop.** Their listings (`/store/games`, `/steam/`, the catalogue) are filled from the next pages like Fanatical's when the filter hides cards. GameSeal doesn't allow its pages in a frame, so its next page is downloaded and read instead.
+- Added cards' pictures now always load: lazy pictures (AllKeyShop, GameSeal) are set again on the copies, and the hidden frame scrolls through the page so shops that draw pictures only as they come into view (Eneba) draw all of them.
+
 ## 3.0.75
 
 - **Filtered pages are filled from the next pages.** While the filter hides cards on Fanatical's search and listing pages or Kinguin's listings, the cards of the next result pages are added to the grid, until as many show as the page started with, or 3 pages were added. They're marked and filtered like the page's own; the panel's count says how many were added ("13 hidden (owned) · 36 added from the next page").

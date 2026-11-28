@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.75
+// @version         3.0.76
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://dailyindiegame.com/*
 // @match           *://gg.deals/*
@@ -99,7 +99,7 @@ Copyright 2026, SentaiBrad
 		{id: "card_labels", group: "Marking", label: "Labels on cards", type: "switch", default: true},
 		{id: "filter", group: "Filter", label: "Cards to show", type: "choice", default: "all",
 			choices: [["all", "All"], ["hide_owned", "Hide owned"], ["wishlist", "Wishlist only"]],
-			info: "Hides cards on store and bundle listings. Hide owned hides only fully owned cards (green); partly owned, wishlisted, ignored, not owned and unmatched cards stay. Wishlist only keeps wishlisted games and packs with a wishlisted game in them. On Fanatical and Kinguin listings, cards from the next pages (up to 3) are added so the page stays full; their links work, the shop's buttons on them (add to cart) don't."},
+			info: "Hides cards on store and bundle listings. Hide owned hides only fully owned cards (green); partly owned, wishlisted, ignored, not owned and unmatched cards stay. Wishlist only keeps wishlisted games and packs with a wishlisted game in them. On Fanatical, Eneba, GameSeal, AllKeyShop and Kinguin listings, cards from the next pages (up to 3) are added so the page stays full; their links work, the shop's buttons on them (add to cart) don't."},
 		{id: "filter_count", group: "Filter", label: "Show how many are hidden", type: "switch", default: true,
 			info: "Shows \"12 hidden\" in the panel and its bar while a filter is on, so a short page doesn't look broken."},
 		{id: "background_tabs", group: "Links", label: "Steam links open in a background tab", type: "switch", default: true},
@@ -1621,8 +1621,62 @@ Copyright 2026, SentaiBrad
 	//   param:     the URL parameter with the page number; first: its first page
 	//   lastPage(): the last page number shown in the shop's own paging, if
 	//              it shows one; otherwise filling stops at an empty page
+	//   fetch:     true to download the page's HTML instead of using a frame
+	//              (pages that come ready from the server)
+
+	// For shops with generated class names: the element whose children hold
+	// the most matches of `selector` (one product link per card) is the grid.
+	function busiestParent(doc, selector) {
+		const children = new Map();
+		for (const match of doc.querySelectorAll(selector)) {
+			let child = match;
+			for (let i = 0; i < 10 && child.parentElement && child.parentElement !== doc.body; i++) {
+				const parent = child.parentElement;
+				if (!children.has(parent)) children.set(parent, new Set());
+				children.get(parent).add(child);
+				child = parent;
+			}
+		}
+		let best = null;
+		let most = 3;
+		for (const [parent, set] of children) {
+			if (set.size > most) { best = parent; most = set.size; }
+		}
+		return best;
+	}
+
+	// The highest page number in the shop's paging links (?param=N).
+	function lastPageFromLinks(param) {
+		const numbers = [...document.querySelectorAll("a[href]")].map((a) => Number(new URL(a.href, location.href).searchParams.get(param)) || 0);
+		return Math.max(0, ...numbers);
+	}
 
 	const pageFillSites = {
+		"allkeyshop.com": {
+			grid: (doc) => doc.querySelector(".grid.grid-view"),
+			cell: (el) => Boolean(el.querySelector('a.absolute[href*="/blog/buy-"]')),
+			param: "pagenum",
+			first: 1,
+			lastPage: () => Math.max(0, ...[...document.querySelectorAll("nav button, [class*='pagination' i] button")].map((b) => Number(b.textContent.trim()) || 0)),
+		},
+		// Class names are generated: the grid is the element holding the most
+		// product links (Eneba's handler finds cards from these links too).
+		"eneba.com": {
+			grid: (doc) => busiestParent(doc, "a[title][href]"),
+			cell: (el) => Boolean(el.querySelector("a[title][href]")),
+			param: "page",
+			first: 1,
+			lastPage: () => lastPageFromLinks("page"),
+		},
+		// GameSeal doesn't allow its pages in a frame, but sends them ready-made.
+		"gameseal.com": {
+			fetch: true,
+			grid: (doc) => doc.querySelector(".cms-listing-row.js-listing-wrapper"),
+			cell: (el) => Boolean(el.querySelector(".card.product-box")),
+			param: "p",
+			first: 1,
+			lastPage: () => lastPageFromLinks("p"),
+		},
 		"fanatical.com": {
 			grid: (doc) => doc.querySelector(".ProductListing__grid"),
 			cell: (el) => el.matches(".ProductListing__grid__column"),
@@ -1690,7 +1744,7 @@ Copyright 2026, SentaiBrad
 		try {
 			const url = new URL(location.href);
 			url.searchParams.set(config.param, String(next));
-			const cells = await loadPageCells(config, url.href);
+			const cells = config.fetch ? await fetchPageCells(config, url.href) : await loadPageCells(config, url.href);
 			if (pageFill.url !== location.href) return;
 			if (!cells.length) {
 				pageFill.ended = true;
@@ -1702,6 +1756,18 @@ Copyright 2026, SentaiBrad
 			const last = pageFillCells(config, grid).at(-1);
 			if (last) last.after(...cells);
 			else grid.append(...cells);
+			// Copied lazy pictures can stay blank: set them again (AllKeyShop),
+			// taking the address from data-src and data-srcset where the shop's
+			// own lazy loader would have (GameSeal).
+			for (const img of cells.flatMap((cell) => [...cell.querySelectorAll("img")])) {
+				img.loading = "eager";
+				if (img.dataset.srcset) img.setAttribute("srcset", img.dataset.srcset);
+				if (img.dataset.src && (!img.getAttribute("src") || img.getAttribute("src").startsWith("data:"))) img.setAttribute("src", img.dataset.src);
+				for (const name of ["srcset", "src"]) {
+					const value = img.getAttribute(name);
+					if (value) { img.removeAttribute(name); img.setAttribute(name, value); }
+				}
+			}
 			pageFill.added++;
 			pageFill.cards += cells.length;
 			pageFillWatch ||= setInterval(() => {
@@ -1717,15 +1783,34 @@ Copyright 2026, SentaiBrad
 		schedulePageFill(4000);
 	}
 
+	// Shops whose pages come ready from the server (`fetch: true`): the page's
+	// HTML is downloaded and read, no frame needed.
+	async function fetchPageCells(config, url) {
+		try {
+			const response = await fetch(url, {credentials: "include"});
+			if (!response.ok) return [];
+			const doc = new DOMParser().parseFromString(await response.text(), "text/html");
+			const grid = pageFillGrid(config, doc);
+			return grid ? pageFillCells(config, grid).map((cell) => document.importNode(cell, true)) : [];
+		} catch (error) {
+			debugLog.add("page fill", `couldn't load ${url}: ${error}`);
+			return [];
+		}
+	}
+
 	// Loads a result page in a hidden frame and returns its card cells once
-	// the shop has drawn them (up to 20 seconds).
+	// the shop has drawn them (up to 30 seconds).
 	function loadPageCells(config, url) {
 		return new Promise((resolve) => {
 			const frame = document.createElement("iframe");
 			frame.name = "bh_fill_frame";
 			frame.setAttribute("aria-hidden", "true");
 			frame.tabIndex = -1;
-			frame.style.cssText = "position:fixed;left:-10000px;top:0;width:1400px;height:3000px;border:0;visibility:hidden;pointer-events:none";
+			// Inside the window but invisible, behind the page and never
+			// clickable: shops that draw pictures as they scroll into view
+			// measure that against the window, so an off-screen frame would
+			// never get them.
+			frame.style.cssText = "position:fixed;left:0;top:0;width:100vw;height:100vh;border:0;opacity:0;pointer-events:none;z-index:-2147483647";
 			let tries = 0;
 			let lastCount = -1;
 			const finish = (cells) => {
@@ -1737,15 +1822,22 @@ Copyright 2026, SentaiBrad
 			const poll = setInterval(() => {
 				tries++;
 				let cells = [];
+				let atBottom = true;
 				try {
 					const grid = pageFillGrid(config, frame.contentDocument);
 					cells = grid ? pageFillCells(config, grid) : [];
+					// Some shops draw a card's picture only once it scrolls into
+					// view (Eneba): scroll the frame down step by step.
+					const win = frame.contentWindow;
+					win.scrollBy(0, Math.round(win.innerHeight * 0.8));
+					atBottom = win.scrollY + win.innerHeight >= frame.contentDocument.documentElement.scrollHeight - 10;
 				} catch {
 					cells = [];
 				}
-				// Done when the count stops changing (the shop has finished drawing).
-				if (cells.length && cells.length === lastCount) finish(cells);
-				else if (tries >= 40) finish(cells);
+				// Done when the count stops changing (the shop has finished
+				// drawing) and the frame has been scrolled to the end.
+				if (cells.length && cells.length === lastCount && atBottom) finish(cells);
+				else if (tries >= 60) finish(cells);
 				lastCount = cells.length;
 			}, 500);
 			frame.src = url;
