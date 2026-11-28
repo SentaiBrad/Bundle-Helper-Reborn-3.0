@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.68
+
+- **gg.deals and IsThereAnyDeal are off unless you switch them on.** Both already show your owned and wishlisted games themselves (gg.deals with a linked Steam account, IsThereAnyDeal with its collection, waitlist and ignore lists), so marking them twice isn't needed. Settings has a new group, "Sites with their own library marking", with a switch for each: "Mark games on gg.deals" and "Mark games on IsThereAnyDeal". Both start off; your choice is saved like the other settings. Switching one while you're on that site reloads the page so it takes effect at once.
+- On those two sites, while marking is off, the panel says so, with a link straight to Settings.
+
 ## 3.0.67
 
 - **New site: Digiphile.** Its collections (bundles) are marked from Digiphile's own Steam IDs, so there's no guessing by name and no Steam searches. Each game gets the frame, label and Steam button on its cover; items without a Steam ID (wallpapers, books) are left alone.

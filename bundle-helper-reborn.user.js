@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.67
+// @version         3.0.68
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://dailyindiegame.com/*
 // @match           *://gg.deals/*
@@ -97,6 +97,13 @@ Copyright 2026, SentaiBrad
 		{id: "steam_requests", group: "Steam", label: "Requests at once", type: "choice", default: "4",
 			choices: [["1", "1"], ["4", "4"], ["8", "8"]],
 			info: "How many lookups the script sends to Steam at the same time. Steam allows only so many requests in a few minutes; going over gets you a short block. 8 is faster on big pages but reaches that limit sooner. 1 is gentlest on slow connections. The script pauses for a minute whenever Steam says too many."},
+		// Sites with owned and wishlist marking of their own: off unless switched
+		// on. `site` is the handler that checks it; switching it on that site
+		// reloads the page so the change shows at once.
+		{id: "site_gg_deals", group: "Sites with their own library marking", label: "Mark games on gg.deals", type: "switch", default: false, site: "gg.deals",
+			info: "gg.deals can show your owned and wishlisted games itself when you link your Steam account there, so Bundle Helper leaves it alone unless this is on."},
+		{id: "site_isthereanydeal", group: "Sites with their own library marking", label: "Mark games on IsThereAnyDeal", type: "switch", default: false, site: "isthereanydeal.com",
+			info: "IsThereAnyDeal has its own collection, waitlist and ignore marking, so Bundle Helper leaves it alone unless this is on."},
 		{id: "use_api_key", group: "Steam Web API (optional)", label: "Use my API key", type: "switch", default: false},
 	];
 
@@ -136,6 +143,10 @@ Copyright 2026, SentaiBrad
 			// saved and fetch the Steam data again.
 			clearSavedLookups();
 			refreshSteamData().catch(steamRefreshFailed);
+		}
+		if (definition.site && definition.site === siteHostname()) {
+			location.reload();
+			return;
 		}
 		applySettings();
 	}
@@ -2296,6 +2307,12 @@ Copyright 2026, SentaiBrad
 			// gg.deals has no Steam IDs on the page; each card has the game's name
 			// and type in data attributes. Its cover image sits on layer 21, so our
 			// frame, label and Steam button go above it.
+			// Off unless "Mark games on gg.deals" is on: gg.deals marks owned and
+			// wishlisted games itself for a linked Steam account.
+			if (!getSetting("site_gg_deals")) {
+				debugLog.add("site", "gg.deals is switched off in Settings (Mark games on gg.deals)");
+				return;
+			}
 			document.body.classList.add("bh_basic_style");
 			GM_addStyle(`
 				.game-item .game-image.bh_card > bh-frame,
@@ -2529,6 +2546,12 @@ Copyright 2026, SentaiBrad
 			// waitlist, collection and ignore buttons, so the whole row gets the
 			// outline (like the table sites) and the Steam button goes after the
 			// title.
+			// Off unless "Mark games on IsThereAnyDeal" is on: it has its own
+			// collection, waitlist and ignore marking.
+			if (!getSetting("site_isthereanydeal")) {
+				debugLog.add("site", "IsThereAnyDeal is switched off in Settings (Mark games on IsThereAnyDeal)");
+				return;
+			}
 			document.body.classList.add("bh_basic_style");
 			GM_addStyle(`
 				.row[data-gid] .title .bh_steamlink {
@@ -2840,6 +2863,7 @@ Copyright 2026, SentaiBrad
 			</div>
 			<div class="body" id="view-main">
 				<div class="row problem" id="problem" hidden><span id="problem-text">Something went wrong</span><span><span class="link" id="problem-details" role="button" tabindex="0">details</span> · <span class="link" id="problem-report" role="button" tabindex="0">report</span></span></div>
+				<div class="note" id="site-off" hidden>Marking is off on this site, since it has its own owned and wishlist marking. To turn it on: <span class="link" id="site-off-settings" role="button" tabindex="0">Settings</span>, "<span id="site-off-label"></span>".</div>
 				<div class="warn" id="signin" hidden>Steam answered with no games: you're probably signed out. Sign in at <a class="link" href="https://store.steampowered.com/login/" target="_blank" rel="noopener">store.steampowered.com</a>, then click refresh. Your saved data is kept.</div>
 				<div class="row"><span>Steam data</span><span><span id="age"></span> · <span class="link" id="refresh" role="button" tabindex="0">refresh</span></span></div>
 				<div class="row"><span class="owned">Owned</span><span id="owned"></span></div>
@@ -2915,6 +2939,7 @@ Copyright 2026, SentaiBrad
 		}
 		onClick("#copy", () => copyReport(buildDebugReport("all"), $("#debug-body"), $("#copy-note")));
 		onClick("#problem-details", () => showView("debug"));
+		onClick("#site-off-settings", () => showView("settings"));
 		onClick("#problem-report", () => reportProblem(null));
 		onClick("#report", () => reportProblem($("#copy-note")));
 		buildSettingsView($("#view-settings"));
@@ -2942,6 +2967,9 @@ Copyright 2026, SentaiBrad
 				$("#bar-age").textContent = steamDataAge() ? `fetched ${steamDataAge() === "just now" ? "just now" : `${steamDataAge()} ago`}` : "never fetched";
 				$("#bar-signin").hidden = !steamLooksSignedOut;
 				$("#signin").hidden = !steamLooksSignedOut;
+				const siteSwitch = settingDefinitions.find((d) => d.site && d.site === siteHostname());
+				$("#site-off").hidden = !siteSwitch || getSetting(siteSwitch.id);
+				$("#site-off-label").textContent = siteSwitch?.label ?? "";
 				$("#bar-problem").hidden = !errorRecords.length;
 				$("#bar-problem").textContent = plural(errorRecords.length, "error");
 				$("#problem").hidden = !errorRecords.length;

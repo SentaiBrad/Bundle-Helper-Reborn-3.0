@@ -44,7 +44,8 @@ Updates are picked up automatically from this repository.
 | Fanatical | Fanatical's own product data, which includes Steam IDs, on bundle, pick-and-mix and game pages; game title, looked up on Steam, on the deals page, home page and store listings | Working |
 | Eneba | Game title, looked up on Steam (keys for any launcher or console, checked against your Steam library) | Working on store listings; product pages not yet checked |
 | Green Man Gaming Bundles | Game title, looked up on Steam | Working on bundle pages |
-| gg.deals, IsThereAnyDeal, AllKeyShop | Game title, looked up on Steam | Working on deal lists and AllKeyShop's catalogue; game pages not yet checked |
+| AllKeyShop | Game title, looked up on Steam | Working on the catalogue; game pages not yet checked |
+| gg.deals, IsThereAnyDeal | Game title, looked up on Steam | Off by default, since both mark your library themselves; switch each on in Settings ("Sites with their own library marking"). Working on deal lists; game pages not yet checked |
 | Kinguin, Gamivo, Difmark, GameSeal | Game title, looked up on Steam (keys for any launcher or console, checked against your Steam library) | Working on home pages and store listings; product pages not yet checked |
 | Digiphile | Digiphile's own data, which includes Steam IDs | Working on collection pages |
 | itch.io | Game title, looked up on Steam | Working on browse, sale and creator pages (`name.itch.io`) |
@@ -58,7 +59,7 @@ A small panel in the bottom corner shows when your Steam data was last fetched, 
 - **refresh:** fetch your Steam data again.
 - **Retry misses:** forget titles that weren't found and look them up again.
 - **[−]:** minimize the panel to a small bar; click the bar or its ^ button to open it again.
-- **Settings (gear):** panel size and corner, labels on cards, Steam links in a background tab, how many Steam requests run at once (1, 4 or 8), the optional Steam Web API key, and buttons to refresh or clear saved data.
+- **Settings (gear):** panel size and corner, labels on cards, Steam links in a background tab, how many Steam requests run at once (1, 4 or 8), whether to mark games on gg.deals and IsThereAnyDeal (both off by default), the optional Steam Web API key, and buttons to refresh or clear saved data.
 - **Debug (bug):** what the script did on this page: an overview, every item it looked at and the result, and its log. **Copy all** copies the report for a bug report. **Report a problem** copies it too and opens a new GitHub issue with the report filled in; it reaches GitHub only through that page, which you open, and is posted only if you submit it. The report never includes anything that identifies you.
 - **Something went wrong:** if the script hits an error, the panel says so in red, with links to the details and to Report a problem, and the minimized bar shows a count. The site itself keeps working.
 
