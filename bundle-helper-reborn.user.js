@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.78
+// @version         3.0.79
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://dailyindiegame.com/*
 // @match           *://gg.deals/*
@@ -237,6 +237,26 @@ Copyright 2026, SentaiBrad
 
 	const activeMutationObservers = [];
 
+	// The script's own changes (its bh_ classes, frames, labels, Steam buttons,
+	// the panel) don't need a new scan; every change the site makes does.
+	function isOwnNode(node) {
+		return node.nodeType !== Node.ELEMENT_NODE ? false : /^(BH-FRAME|BH-LABEL|BUNDLE-HELPER)$/.test(node.tagName) || node.classList.contains("bh_steamlink") || node.name === "bh_fill_frame";
+	}
+
+	function withoutOwnClasses(classes) {
+		return (classes ?? "").split(/\s+/).filter((name) => name && !name.startsWith("bh_")).join(" ");
+	}
+
+	function isSiteChange(record) {
+		if (record.type === "childList") {
+			return [...record.addedNodes, ...record.removedNodes].some((node) => !isOwnNode(node));
+		}
+		if (record.attributeName === "class") {
+			return withoutOwnClasses(record.oldValue) !== withoutOwnClasses(record.target.getAttribute("class"));
+		}
+		return !isOwnNode(record.target);
+	}
+
 	// Runs callback now and again whenever rootNode or anything inside it
 	// changes, at most once per `interval` ms. Errors are logged, not thrown.
 	function watchForChanges(rootNode, callback, interval = 500) {
@@ -253,11 +273,14 @@ Copyright 2026, SentaiBrad
 			scanStats.slowest_ms = Math.max(scanStats.slowest_ms, took);
 		}, interval);
 		func();
-		const observer = new MutationObserver(func);
+		const observer = new MutationObserver((records) => {
+			if (records.some(isSiteChange)) func();
+		});
 		observer.observe(rootNode, {
 			subtree: true,
 			childList: true,
 			attributes: true,
+			attributeOldValue: true,
 			characterData: false,
 		});
 		activeMutationObservers.push(observer);
@@ -1587,19 +1610,31 @@ Copyright 2026, SentaiBrad
 		return false;
 	}
 
+	// Unmatched items found before the cards around them were marked, so not
+	// yet known to be cards: checked again once, shortly after cards change.
+	const unsureItems = new Set();
+	let unsureTimer = 0;
+
 	function filterCard(element) {
-		if (!isFilterableCard(element)) return;
+		if (!isFilterableCard(element)) {
+			if (element.classList.contains("bh_nomatch")) unsureItems.add(element);
+			return;
+		}
+		unsureItems.delete(element);
 		const box = filterBox(element);
 		const hide = shouldHide(element);
 		if (box.classList.contains("bh_filtered") !== hide) {
 			box.classList.toggle("bh_filtered", hide);
 			schedulePanelUpdate();
 			schedulePageFill();
-		}
-		// An unmatched item found before the cards around it were marked.
-		if (hide && getSetting("filter") === "wishlist") {
-			for (const item of document.querySelectorAll(".bh_nomatch")) {
-				if (item !== element && !filterBox(item).classList.contains("bh_filtered") && isFilterableCard(item)) filterBox(item).classList.add("bh_filtered");
+			if (unsureItems.size) {
+				clearTimeout(unsureTimer);
+				unsureTimer = setTimeout(guard("filter: unmatched items", () => {
+					for (const item of [...unsureItems]) {
+						if (item.isConnected) filterCard(item);
+						else unsureItems.delete(item);
+					}
+				}), 500);
 			}
 		}
 	}
@@ -1736,6 +1771,9 @@ Copyright 2026, SentaiBrad
 	// and takes out added cards when the filter is switched off.
 	function resetPageFill(config, grid) {
 		for (const cell of document.querySelectorAll(".bh_fill_added")) cell.remove();
+		// Nothing added any more, so there's no page change to watch for.
+		clearInterval(pageFillWatch);
+		pageFillWatch = 0;
 		pageFill = {url: location.href, target: grid ? pageFillCells(config, grid).length : 0, added: 0, cards: 0, running: false, timer: pageFill.timer};
 	}
 

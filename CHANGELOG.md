@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.0.79
+
+- **Lighter on every site.** The page watcher no longer scans the page again after the script's own changes (its classes, frames, labels, Steam buttons and the panel); only the site's changes start a scan. Fanatical's deals page went from about 20 scans to 5, with the same marking.
+- The filter checks unmatched cards again only when needed (once, shortly after cards change), instead of looking through every unmatched card each time one is hidden.
+- The page fill stops watching for page changes when no cards are added.
+
 ## 3.0.78
 
 - **Filter and page fill: safety fixes from a code check.**
