@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.71
+
+- **Key shops: more region tags left off names.** Kinguin, Gamivo, Difmark and GameSeal titles with a region (Europe, Asia, North America, Latin America, TR, AR, IN, CIS, RU, BR, MENA, SEA and more, besides the earlier EU, US, RoW and Global) are now matched on Steam. Combined regions ("EU/NA", "EU & UK"), regions in brackets ("(EU)") and regions at the very end of a title are handled too. Region codes are only taken in capitals, so names like "Among Us" stay whole.
+
 ## 3.0.70
 
 - **Kinguin's grid view shows the marking again.** In a narrow window Kinguin switches to grid view and puts the cover image on a higher layer, which hid the frame and label. They now sit above the image and under the discount badge.

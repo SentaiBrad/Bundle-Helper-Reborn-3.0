@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.70
+// @version         3.0.71
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://dailyindiegame.com/*
 // @match           *://gg.deals/*
@@ -1725,22 +1725,40 @@ Copyright 2026, SentaiBrad
 		return /\b(mystery|random|gift card|wallet|top-?up|robux|v-bucks|diamonds|game pass|subscription|membership)\b/i.test(name);
 	}
 
+	// Regions key shops put in their names. Codes in upper case only and words
+	// as written, so "Among Us" or "Russian Fishing" stay as they are.
+	const keyShopRegionNames = [
+		"GLOBAL", "Global", "WORLDWIDE", "Worldwide", "ROW", "RoW",
+		"EU", "EUROPE", "Europe", "EMEA", "UK",
+		"US", "USA", "NA", "NORTH AMERICA", "North America", "LATAM", "Latam", "LATIN AMERICA", "Latin America",
+		"ASIA", "Asia", "SEA", "APAC", "MENA", "CIS", "RU", "TR", "AR", "IN", "BR",
+	].join("|");
+	// One region or several ("EU/NA", "EU & UK"), maybe in brackets, maybe with
+	// a note after it ("EU (without RU/CIS)").
+	const keyShopRegionGroup = "[\\[(]?(" + keyShopRegionNames + ")(\\s*[/&,]\\s*(" + keyShopRegionNames + "))*[\\])]?(\\s+\\([^)]*\\))?";
 	// A region before the platform or the kind of key: "Baldur's Gate 3 EU PC
 	// Steam Altergift", "Football Manager 27 EU (without RU/CIS) PC Steam CD
-	// Key". Upper case only, so "Among Us" stays.
-	const keyShopRegion = /\s+(EU|US|NA|UK|ROW|RoW|EMEA|LATAM|GLOBAL|Global|Worldwide)(\s+\([^)]*\))?(?=\s+(PC\s+)?[A-Za-z.]+\s+(CD\s+)?(Key|Gift|Altergift|Code)\b)/g;
+	// Key", "Game (EU/NA) Steam Key".
+	const keyShopRegion = new RegExp("\\s+" + keyShopRegionGroup + "(?=\\s+(PC\\s+)?[A-Za-z.]+\\s+(CD\\s+)?(Key|Gift|Altergift|Code)\\b)", "g");
+	// Regions left at the end of a name: "PEAK (PC) Global", "Game EU/NA".
+	const keyShopTrailingRegion = new RegExp("(\\s+" + keyShopRegionGroup + ")+\\s*$");
+
+	function withoutRegions(name) {
+		const left = name.replace(keyShopTrailingRegion, "").trim();
+		return left || name;
+	}
 
 	// Kinguin and Gamivo: names with the kind of key, sometimes a region before
 	// it, and sometimes "DLC" after the name ("Poppy Playtime - Chapter 2 DLC").
 	function keyShopGameName(title) {
-		const name = keyTypeGameName(title.replace(keyShopRegion, "")).replace(/\s+DLC$/i, "").trim();
+		const name = withoutRegions(keyTypeGameName(title.replace(keyShopRegion, "")).replace(/\s+DLC$/i, "").trim());
 		return isNotAGame(name) ? "" : name;
 	}
 
 	// Difmark and GameSeal: the platform in brackets and sometimes a region
 	// after it, with no kind of key: "PEAK (PC) Global".
 	function bracketPlatformGameName(title) {
-		const name = title.replace(keyShopPlatform, " ").replace(/\s+(Global|GLOBAL|EU|US|NA|UK|ROW|Worldwide)\s*$/, "").replace(/\s+/g, " ").trim();
+		const name = withoutRegions(title.replace(keyShopPlatform, " ").replace(/\s+/g, " ").trim());
 		return isNotAGame(name) ? "" : name;
 	}
 
