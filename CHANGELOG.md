@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.0.66
+
+- **New sites: gg.deals, IsThereAnyDeal and AllKeyShop.** Their deal lists show every store's price for a game, so games you own, have wishlisted or ignored are now marked there, whichever store the deal is from. None of them shows Steam IDs, so each game's name is looked up on Steam.
+  - gg.deals: frame, label and Steam button on each game's cover; only games and DLC.
+  - IsThereAnyDeal: the whole row is outlined and the Steam button sits after the title, since the thumbnail is covered by IsThereAnyDeal's own buttons.
+  - AllKeyShop: frame, label and Steam button on the cover; the platform in the name ("GTA 6 Xbox Series") is left out, and accounts and Windows or Office licences are skipped.
+
 ## 3.0.65
 
 - **New site: Green Man Gaming Bundles.** The script didn't run on greenmangamingbundles.com at all. Bundle pages are now marked: each game's name is looked up on Steam, with the frame, label and Steam button on its cover. The Steam button doesn't also open Green Man Gaming's product popup; clicking the game still does.

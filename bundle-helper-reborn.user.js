@@ -2,9 +2,13 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.65
+// @version         3.0.66
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://dailyindiegame.com/*
+// @match           *://gg.deals/*
+// @match           *://isthereanydeal.com/*
+// @match           *://allkeyshop.com/*
+// @match           *://www.allkeyshop.com/*
 // @match           *://sgtools.info/*
 // @match           *://www.sgtools.info/*
 // @match           *://steamgifts.com/*
@@ -1750,6 +1754,47 @@ Copyright 2026, SentaiBrad
 	// Site handlers, by host. Each starts with a note on the pages it covers.
 
 	const siteMapping = {
+		"allkeyshop.com": function() {
+			// Catalogue and game lists: cards matched by name. AllKeyShop adds the
+			// platform to the name ("GTA 6 Xbox Series"), which is left out; keys
+			// for any platform are checked against the Steam library. No Steam IDs
+			// on the page. An invisible link over the whole card (layer 7) opens the
+			// game's price page; the marked cover goes above it and lets every
+			// click through except on the Steam button.
+			document.body.classList.add("bh_basic_style");
+			GM_addStyle(`
+				.bh_keyshop_card .bh_card.bh_aks_cover {
+					z-index: 8;
+					pointer-events: none;
+				}
+				.bh_keyshop_card .bh_aks_cover .bh_steamlink {
+					pointer-events: auto;
+				}
+			`);
+			const aksPlatform = /\s+(PC|Mac|Linux|Steam|Xbox Series X\|S|Xbox Series|Xbox One|Xbox|PS5|PS4|PlayStation [45]|Nintendo Switch 2|Nintendo Switch|Switch 2|Switch)$/i;
+			// Accounts ("GTA 6 PS5 Account") and Windows or Office licences aren't games.
+			function aksGameName(title) {
+				let name = title.trim();
+				if (/\baccount$/i.test(name) || /^(windows|microsoft office|office) \d/i.test(name)) return "";
+				while (aksPlatform.test(name)) name = name.replace(aksPlatform, "").trim();
+				return isNotAGame(name) ? "" : name;
+			}
+			function processAllKeyShop() {
+				const overlays = document.querySelectorAll('a.absolute[href*="/blog/buy-"]');
+				noteRule("AllKeyShop cards (card link over a catalogue cover)", overlays.length);
+				for (const overlay of overlays) {
+					const card = overlay.parentElement;
+					if (!card || card.classList.contains("bh_already_processed")) continue;
+					const img = card.querySelector('img[src*="/images/catalog/"]');
+					const cover = img?.parentElement?.parentElement;
+					const name = aksGameName(card.querySelector("p")?.textContent ?? img?.alt ?? "");
+					if (!cover || !name) continue;
+					cover.classList.add("bh_aks_cover");
+					markKeyShopCard(card, cover, name, "AllKeyShop card title, looked up on Steam");
+				}
+			}
+			watchAllForChanges("body", processAllKeyShop, 1000);
+		},
 		"astats.astats.nl": function() {
 			// Game lists and tables: Steam logo and teaser images in rows.
 			document.body.classList.add("bh_basic_style");
@@ -2199,6 +2244,33 @@ Copyright 2026, SentaiBrad
 			}
 			watchAllForChanges("body", processGamivo, 1000);
 		},
+		"gg.deals": function() {
+			// Deal lists, game lists and the home page: game cards matched by name.
+			// gg.deals has no Steam IDs on the page; each card has the game's name
+			// and type in data attributes. Its cover image sits on layer 21, so our
+			// frame, label and Steam button go above it.
+			document.body.classList.add("bh_basic_style");
+			GM_addStyle(`
+				.game-item .game-image.bh_card > bh-frame,
+				.game-item .game-image.bh_card > bh-label {
+					z-index: 22 !important;
+				}
+				.game-item .game-image > .bh_steamlink.bh_cover_steamlink {
+					z-index: 23 !important;
+				}
+			`);
+			function processGgDeals() {
+				noteRule("gg.deals game cards (.game-item[data-game-title])", document.querySelectorAll(".game-item[data-game-title]").length);
+				for (const card of document.querySelectorAll(".game-item[data-game-title]:not(.bh_already_processed)")) {
+					if (card.dataset.productType && !/^(game|dlc)$/i.test(card.dataset.productType)) continue;
+					const cover = card.querySelector(".game-image");
+					const name = card.dataset.gameTitle.trim();
+					if (!cover || !name) continue;
+					markKeyShopCard(card, cover, name, "gg.deals card, looked up on Steam");
+				}
+			}
+			watchAllForChanges("body", processGgDeals, 1000);
+		},
 		"greenmangamingbundles.com": function() {
 			// Bundle pages: the bundle's games matched by name, like Humble. No Steam
 			// IDs on the page. Clicking a game opens Green Man Gaming's product
@@ -2403,6 +2475,35 @@ Copyright 2026, SentaiBrad
 					},
 				});
 			});
+		},
+		"isthereanydeal.com": function() {
+			// Deal lists: one row per game, matched by name. IsThereAnyDeal has its
+			// own game IDs, not Steam's. The thumbnail is covered by its own
+			// waitlist, collection and ignore buttons, so the whole row gets the
+			// outline (like the table sites) and the Steam button goes after the
+			// title.
+			document.body.classList.add("bh_basic_style");
+			GM_addStyle(`
+				.row[data-gid] .title .bh_steamlink {
+					display: inline-block;
+					margin-left: 6px;
+					vertical-align: middle;
+					line-height: 0;
+				}
+			`);
+			function processItad() {
+				noteRule("IsThereAnyDeal rows (.row[data-gid])", document.querySelectorAll(".row[data-gid]").length);
+				for (const row of document.querySelectorAll(".row[data-gid]:not(.bh_already_processed)")) {
+					const title = row.querySelector(".title");
+					const name = title?.textContent.trim();
+					if (!name) continue;
+					row.classList.add("bh_already_processed");
+					lookUpAndMark(row, name, "IsThereAnyDeal row, looked up on Steam", (match) => {
+						markMatch(row, match, (link) => title.appendChild(link));
+					});
+				}
+			}
+			watchAllForChanges("body", processItad, 1000);
 		},
 		"itch.io": function() {
 			// Browse pages: game cells matched by title. The title is the link in
