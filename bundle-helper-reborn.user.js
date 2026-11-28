@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.74
+// @version         3.0.75
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://dailyindiegame.com/*
 // @match           *://gg.deals/*
@@ -79,6 +79,10 @@ Copyright 2026, SentaiBrad
 (function () {
 	"use strict";
 
+	// The hidden frame that loads a shop's next result page (see pageFill)
+	// only needs the shop's own cards; the page around it marks them.
+	if (window.top !== window && window.name === "bh_fill_frame") return;
+
 	//////////////////////////////////////////////////
 	// Settings
 	//
@@ -95,7 +99,7 @@ Copyright 2026, SentaiBrad
 		{id: "card_labels", group: "Marking", label: "Labels on cards", type: "switch", default: true},
 		{id: "filter", group: "Filter", label: "Cards to show", type: "choice", default: "all",
 			choices: [["all", "All"], ["hide_owned", "Hide owned"], ["wishlist", "Wishlist only"]],
-			info: "Hides cards on store and bundle listings. Hide owned hides only fully owned cards (green); partly owned, wishlisted, ignored, not owned and unmatched cards stay. Wishlist only keeps wishlisted games and packs with a wishlisted game in them. The shop's own result count and pages don't change."},
+			info: "Hides cards on store and bundle listings. Hide owned hides only fully owned cards (green); partly owned, wishlisted, ignored, not owned and unmatched cards stay. Wishlist only keeps wishlisted games and packs with a wishlisted game in them. On Fanatical and Kinguin listings, cards from the next pages (up to 3) are added so the page stays full; their links work, the shop's buttons on them (add to cart) don't."},
 		{id: "filter_count", group: "Filter", label: "Show how many are hidden", type: "switch", default: true,
 			info: "Shows \"12 hidden\" in the panel and its bar while a filter is on, so a short page doesn't look broken."},
 		{id: "background_tabs", group: "Links", label: "Steam links open in a background tab", type: "switch", default: true},
@@ -1588,6 +1592,7 @@ Copyright 2026, SentaiBrad
 		if (box.classList.contains("bh_filtered") !== hide) {
 			box.classList.toggle("bh_filtered", hide);
 			thePanel?.update();
+			schedulePageFill();
 		}
 		// An unmatched item found before the cards around it were marked.
 		if (hide && getSetting("filter") === "wishlist") {
@@ -1599,6 +1604,153 @@ Copyright 2026, SentaiBrad
 
 	function filterAllCards() {
 		for (const element of document.querySelectorAll(".bh_checked, .bh_nomatch")) filterCard(element);
+		schedulePageFill();
+	}
+
+	//////////////////////////////////////////////////
+	// Page fill: while the filter hides cards on a paged listing, the next
+	// result pages are loaded in a hidden frame on the same site and their
+	// cards added to the grid, until it has as many showing as the page
+	// started with, or 3 pages were added. The frame runs without the script;
+	// the added cards are marked and filtered here like the page's own.
+	// Added cards are plain copies: their links work, the shop's own buttons
+	// on them (add to cart) don't. A site takes part with an entry here:
+	//   grid(doc): the element holding one cell per card, in that document
+	//   cell(el):  whether a child of the grid is a card's cell (the grid can
+	//              hold paging and the like)
+	//   param:     the URL parameter with the page number; first: its first page
+	//   lastPage(): the last page number shown in the shop's own paging, if
+	//              it shows one; otherwise filling stops at an empty page
+
+	const pageFillSites = {
+		"fanatical.com": {
+			grid: (doc) => doc.querySelector(".ProductListing__grid"),
+			cell: (el) => el.matches(".ProductListing__grid__column"),
+			param: "page",
+			first: 1,
+			lastPage: () => Math.max(0, ...[...document.querySelectorAll(".ais-Pagination a, .ais-Pagination button")].map((b) => Number(b.textContent.trim()) || 0)),
+		},
+		// Class names are generated: the grid is found from a card's name link,
+		// as the Kinguin handler finds cards.
+		"kinguin.net": {
+			grid: (doc) => {
+				let card = doc.querySelector('h3 a[href*="/category/"]')?.closest("h3");
+				for (let i = 0; i < 5 && card && !card.querySelector("img"); i++) card = card.parentElement;
+				return card?.querySelector("img") ? card.parentElement : null;
+			},
+			cell: (el) => Boolean(el.querySelector('h3 a[href*="/category/"]')),
+			param: "page",
+			first: 0,
+		},
+	};
+	const pageFillMaxPages = 3;
+	let pageFill = {url: "", target: 0, added: 0, cards: 0, running: false, timer: 0};
+	// Shops change pages without reloading: once cards were added, a new
+	// address takes them out and starts over.
+	let pageFillWatch = 0;
+
+	function schedulePageFill(delay = 1500) {
+		if (!pageFillSites[siteHostname()]) return;
+		clearTimeout(pageFill.timer);
+		pageFill.timer = setTimeout(guard("page fill", fillPage), delay);
+	}
+
+	function pageFillGrid(config, doc = document) {
+		return doc ? config.grid(doc) : null;
+	}
+
+	function pageFillCells(config, grid) {
+		return [...grid.children].filter((child) => config.cell(child));
+	}
+
+	// Starts over on a new page (the shop changes pages without reloading),
+	// and takes out added cards when the filter is switched off.
+	function resetPageFill(config, grid) {
+		for (const cell of document.querySelectorAll(".bh_fill_added")) cell.remove();
+		pageFill = {url: location.href, target: grid ? pageFillCells(config, grid).length : 0, added: 0, cards: 0, running: false, timer: pageFill.timer};
+	}
+
+	async function fillPage() {
+		const config = pageFillSites[siteHostname()];
+		const grid = config && pageFillGrid(config);
+		if (!grid || pageFill.running) return;
+		if (pageFill.url !== location.href || getSetting("filter") === "all") {
+			const hadAdded = pageFill.added > 0;
+			resetPageFill(config, grid);
+			if (hadAdded) thePanel?.update();
+			if (getSetting("filter") === "all") return;
+		}
+		const ownCells = pageFillCells(config, grid);
+		const showing = ownCells.filter((cell) => !cell.classList.contains("bh_filtered")).length;
+		if (showing >= pageFill.target || pageFill.added >= pageFillMaxPages) return;
+		const current = Number(new URL(location.href).searchParams.get(config.param)) || config.first;
+		const next = current + pageFill.added + 1;
+		if (pageFill.ended || (config.lastPage && next > config.lastPage())) return;
+		pageFill.running = true;
+		try {
+			const url = new URL(location.href);
+			url.searchParams.set(config.param, String(next));
+			const cells = await loadPageCells(config, url.href);
+			if (pageFill.url !== location.href) return;
+			if (!cells.length) {
+				pageFill.ended = true;
+				debugLog.add("page fill", `page ${next} has no cards: stopped`);
+				return;
+			}
+			for (const cell of cells) cell.classList.add("bh_fill_added");
+			// After the last card, so the shop's paging stays at the end.
+			const last = pageFillCells(config, grid).at(-1);
+			if (last) last.after(...cells);
+			else grid.append(...cells);
+			pageFill.added++;
+			pageFill.cards += cells.length;
+			pageFillWatch ||= setInterval(() => {
+				if (pageFill.added && location.href !== pageFill.url) schedulePageFill(0);
+			}, 1000);
+			debugLog.add("page fill", `added ${cells.length} cards from page ${next}`);
+			thePanel?.update();
+		} finally {
+			pageFill.running = false;
+		}
+		// The added cards are looked up and filtered over the next seconds;
+		// check again once that has settled.
+		schedulePageFill(4000);
+	}
+
+	// Loads a result page in a hidden frame and returns its card cells once
+	// the shop has drawn them (up to 20 seconds).
+	function loadPageCells(config, url) {
+		return new Promise((resolve) => {
+			const frame = document.createElement("iframe");
+			frame.name = "bh_fill_frame";
+			frame.setAttribute("aria-hidden", "true");
+			frame.tabIndex = -1;
+			frame.style.cssText = "position:fixed;left:-10000px;top:0;width:1400px;height:3000px;border:0;visibility:hidden;pointer-events:none";
+			let tries = 0;
+			let lastCount = -1;
+			const finish = (cells) => {
+				clearInterval(poll);
+				const copies = cells.map((cell) => document.importNode(cell, true));
+				frame.remove();
+				resolve(copies);
+			};
+			const poll = setInterval(() => {
+				tries++;
+				let cells = [];
+				try {
+					const grid = pageFillGrid(config, frame.contentDocument);
+					cells = grid ? pageFillCells(config, grid) : [];
+				} catch {
+					cells = [];
+				}
+				// Done when the count stops changing (the shop has finished drawing).
+				if (cells.length && cells.length === lastCount) finish(cells);
+				else if (tries >= 40) finish(cells);
+				lastCount = cells.length;
+			}, 500);
+			frame.src = url;
+			document.body.append(frame);
+		});
 	}
 
 	// After fresh Steam data, every item already handled on the page is marked
@@ -3119,7 +3271,8 @@ Copyright 2026, SentaiBrad
 				$("#signin").hidden = !steamLooksSignedOut;
 				const filterMode = getSetting("filter");
 				const showHidden = filterMode !== "all" && getSetting("filter_count");
-				const hiddenText = `${document.querySelectorAll(".bh_filtered").length} hidden (${filterMode === "wishlist" ? "wishlist only" : "owned"})`;
+				const hiddenText = `${document.querySelectorAll(".bh_filtered").length} hidden (${filterMode === "wishlist" ? "wishlist only" : "owned"})` +
+					(pageFill.added ? ` · ${pageFill.cards} added from the next ${pageFill.added === 1 ? "page" : `${pageFill.added} pages`}` : "");
 				$("#bar-hidden").hidden = !showHidden;
 				$("#bar-hidden").textContent = hiddenText;
 				$("#hidden-row").hidden = !showHidden;

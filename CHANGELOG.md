@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.0.75
+
+- **Filtered pages are filled from the next pages.** While the filter hides cards on Fanatical's search and listing pages or Kinguin's listings, the cards of the next result pages are added to the grid, until as many show as the page started with, or 3 pages were added. They're marked and filtered like the page's own; the panel's count says how many were added ("13 hidden (owned) · 36 added from the next page").
+  - Added cards are copies: their links work, but the shop's own buttons on them (add to cart, wishlist heart) don't.
+  - Changing page, or switching the filter back to All, takes the added cards out.
+  - Humble Bundle has no paged listings now (its store is carousels, its bundle pages show everything at once), so there's nothing to add there.
+  - Other paged shops can take part with a short entry in the script (where the grid is and which URL parameter holds the page number).
+
 ## 3.0.74
 
 - **New: filter for listing cards.** Settings has a new group, "Filter", with "Cards to show": **All** (the default), **Hide owned** or **Wishlist only**. Your choice is saved like the other settings and applies on every site with marked cards.
