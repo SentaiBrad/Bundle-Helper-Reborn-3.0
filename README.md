@@ -40,17 +40,21 @@ Updates are picked up automatically from this repository.
 
 | Site | How games are recognized | Status |
 |---|---|---|
-| Humble Bundle | Game title, looked up on Steam | Working on bundle pages and the Humble Choice member page (this month's games) |
+| Humble Bundle | Game title, looked up on Steam | Working on bundle pages, the store and its search lists, and the Humble Choice member page (this month's games) |
 | Fanatical | Fanatical's own product data, which includes Steam IDs, on bundle, pick-and-mix and game pages; game title, looked up on Steam, on the deals page, home page and store listings | Working |
 | Eneba | Game title, looked up on Steam (keys for any launcher or console, checked against your Steam library) | Working on store listings; product pages not yet checked |
-| Green Man Gaming Bundles | Game title, looked up on Steam | Working on bundle pages |
+| Green Man Gaming Bundles | Game title, looked up on Steam | Not working: the bundles moved to `greenmangaming.com/bundles`, where the script doesn't run yet |
 | AllKeyShop | Game title, looked up on Steam | Working on the catalogue; game pages not yet checked |
 | gg.deals, IsThereAnyDeal | Game title, looked up on Steam | Off by default, since both mark your library themselves; switch each on in Settings ("Sites with their own library marking"). Working on deal lists; game pages not yet checked |
 | Kinguin, Gamivo, Difmark, GameSeal | Game title, looked up on Steam (keys for any launcher or console, checked against your Steam library) | Working on home pages and store listings; product pages not yet checked |
 | Digiphile | Digiphile's own data, which includes Steam IDs | Working on collection pages |
 | itch.io | Game title, looked up on Steam | Working on browse, sale and creator pages (`name.itch.io`) |
-| AStats, DailyIndieGame, IndieGala, SGTools, SteamGifts, SteamGround | Steam links, images or IDs on the page | Carried over from 2.x, not yet checked in 3.0 |
-| SteamDB, Tiltify, HRK Game, G2A | Steam links on the page | Not working; to be checked and rewritten |
+| IndieGala | Steam IDs on the page | Working on store tiles, game pages and bundle pages |
+| SGTools | Steam links on the game cards | Working on "Last bundled" and "Last free" |
+| SteamGround | Steam links on the page | Working on game pages; the home page's game list isn't marked |
+| SteamDB | Steam links on the page | Working on the sales page; other pages not yet checked |
+| AStats, DailyIndieGame, SteamGifts | Steam links, images or IDs on the page | Carried over from 2.x, not yet checked in 3.0 (their bot checks or timeouts stopped testing) |
+| Tiltify, HRK Game, G2A | Steam links on the page | Not working; to be checked and rewritten |
 
 ## The corner panel
 

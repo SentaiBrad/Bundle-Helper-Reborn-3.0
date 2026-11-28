@@ -2,9 +2,10 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.81
+// @version         3.0.82
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://dailyindiegame.com/*
+// @match           *://www.dailyindiegame.com/*
 // @match           *://gg.deals/*
 // @match           *://isthereanydeal.com/*
 // @match           *://allkeyshop.com/*

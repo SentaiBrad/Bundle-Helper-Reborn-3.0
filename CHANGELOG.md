@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.82
+
+- **DailyIndieGame on `www.dailyindiegame.com`.** The script ran only on `dailyindiegame.com` without "www"; both addresses are the same site, and now both are covered.
+
 ## 3.0.81
 
 - **SGTools is marked again.** SGTools was redesigned: its "Last bundled" and "Last free" pages now show game cards instead of tables, so nothing was marked. The cards get the frame, label and Steam button on their cover, like the key shops' cards, from the Steam ID in each card's link. The old table and deals rules are gone, since no SGTools page has those any more.
