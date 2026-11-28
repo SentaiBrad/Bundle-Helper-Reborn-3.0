@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.80
+// @version         3.0.81
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://dailyindiegame.com/*
 // @match           *://gg.deals/*
@@ -3145,40 +3145,22 @@ Copyright 2026, SentaiBrad
 			watchAllForChanges("body", processKinguin, 1000);
 		},
 		"sgtools.info": function() {
-			// Tables with Steam links, and deals with Steam images.
+			// "Last bundled" and "last free": game cards whose cover links to the
+			// game's Steam page. Marked on the cover like the key shops' cards.
 			document.body.classList.add("bh_basic_style");
-			GM_addStyle(`
-				.bh_owned a,
-				.bh_wished a,
-				.bh_ignored a {
-					color: inherit;
+			function processSgTools() {
+				noteRule("SGTools game cards (.game-card)", document.querySelectorAll(".game-card").length);
+				for (const card of document.querySelectorAll(".game-card:not(.bh_already_processed)")) {
+					const cover = card.querySelector(".game-card__cover");
+					const {app, sub} = parseStringForSteamId(card.querySelector(".game-card__cover-link")?.href ?? "");
+					if (!cover || !(app || sub)) continue;
+					const match = app ? {type: "app", id: app} : {type: "sub", id: sub};
+					card.classList.add("bh_already_processed");
+					recordItem(card.querySelector(".game-card__name")?.textContent.trim(), "Steam ID in the card's link", match);
+					markOnCover(card, cover, match);
 				}
-			`);
-			markElements({
-				rootSelector: "#content",
-				itemSelector: "table a[href*='store.steampowered.com/']",
-				itemStringExtractor: (a) => a.href,
-				closestSelector: "tr",
-			});
-			GM_addStyle(`
-				.bh_owned h2,
-				.bh_wished h2,
-				.bh_ignored h2,
-				.bh_owned h3,
-				.bh_wished h3,
-				.bh_ignored h3 {
-					color: inherit;
-				}
-			`);
-			markElements({
-				rootSelector: "#deals",
-				itemSelector: ".deal_game_image > img[src*='/steam/']",
-				itemStringExtractor: (img) => img.src,
-				closestSelector: ".deal",
-				addSteamLinkFunc: (item, closest, link) => {
-					link.style.float = "left";
-				},
-			});
+			}
+			watchAllForChanges("body", processSgTools, 1000);
 		},
 		"steamdb.info": function() {
 			// Steam links in tables and app lists (guessed selectors, never checked live).

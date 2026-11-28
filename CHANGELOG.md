@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.81
+
+- **SGTools is marked again.** SGTools was redesigned: its "Last bundled" and "Last free" pages now show game cards instead of tables, so nothing was marked. The cards get the frame, label and Steam button on their cover, like the key shops' cards, from the Steam ID in each card's link. The old table and deals rules are gone, since no SGTools page has those any more.
+
 ## 3.0.80
 
 - **IndieGala's store and game pages are marked again.** IndieGala changed both: store tiles no longer sit in the box the script looked in, and game pages no longer have the old product box. Store tiles are found by themselves now (the Steam ID is still in their add-to-cart button), and a game page's title is marked from the Steam ID in the page's address, with the Steam button after it.
