@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.0.78
+
+- **Filter and page fill: safety fixes from a code check.**
+  - A page that couldn't be loaded for filling no longer puts its full address (with its query string) in the debug log; it's recorded as an error like any other, without the query.
+  - The page fill's timers are guarded like the rest of the script, and the hidden frame always finishes and is removed, so one failed copy can't stop filling on that page.
+  - The panel is redrawn at most once a second while the filter hides or shows cards, instead of once per card.
+
 ## 3.0.77
 
 - **The filter works on Humble.** Humble's frame and label sit on the card's cover, deeper inside the card, which the filter didn't recognise as a card, so nothing was hidden. Now owned cards are hidden on the store's carousels and on its search and "view all" lists.

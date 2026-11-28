@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.77
+// @version         3.0.78
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://dailyindiegame.com/*
 // @match           *://gg.deals/*
@@ -1558,16 +1558,16 @@ Copyright 2026, SentaiBrad
 	// else (Fanatical's grid column), so the grid closes up instead of
 	// leaving holes. Cards are checked again whenever their marking changes.
 
-	const cardSelector = ".bh_card, .bh_keyshop_card";
-	// An unmatched item never gets a frame, so it counts as a card when it
-	// sits in a grid next to marked cards.
+	const filterCardSelector = ".bh_card, .bh_keyshop_card";
 	// A marked item holding exactly one framed cover is a card too (Humble's
 	// frame is on the cover, deeper inside the card); never a whole section.
+	// An unmatched item never gets a frame, so it counts as a card when it
+	// sits in a grid next to marked cards.
 	function isFilterableCard(element) {
-		if (element.matches(cardSelector) || element.querySelectorAll(".bh_card").length === 1) return true;
+		if (element.matches(filterCardSelector) || element.querySelectorAll(".bh_card").length === 1) return true;
 		if (!element.classList.contains("bh_nomatch")) return false;
 		const siblings = filterBox(element).parentElement?.children ?? [];
-		return [...siblings].some((sibling) => sibling.matches(cardSelector) || sibling.querySelector(cardSelector));
+		return [...siblings].some((sibling) => sibling.matches(filterCardSelector) || sibling.querySelector(filterCardSelector));
 	}
 
 	function filterBox(element) {
@@ -1593,7 +1593,7 @@ Copyright 2026, SentaiBrad
 		const hide = shouldHide(element);
 		if (box.classList.contains("bh_filtered") !== hide) {
 			box.classList.toggle("bh_filtered", hide);
-			thePanel?.update();
+			schedulePanelUpdate();
 			schedulePageFill();
 		}
 		// An unmatched item found before the cards around it were marked.
@@ -1790,9 +1790,9 @@ Copyright 2026, SentaiBrad
 			}
 			pageFill.added++;
 			pageFill.cards += cells.length;
-			pageFillWatch ||= setInterval(() => {
+			pageFillWatch ||= setInterval(guard("page fill: page change", () => {
 				if (pageFill.added && location.href !== pageFill.url) schedulePageFill(0);
-			}, 1000);
+			}), 1000);
 			debugLog.add("page fill", `added ${cells.length} cards from page ${next}`);
 			thePanel?.update();
 		} finally {
@@ -1844,7 +1844,7 @@ Copyright 2026, SentaiBrad
 			const grid = pageFillGrid(config, doc);
 			return grid ? pageFillCells(config, grid).map((cell) => document.importNode(cell, true)) : [];
 		} catch (error) {
-			debugLog.add("page fill", `couldn't load ${url}: ${error}`);
+			recordError("page fill: next page", error);
 			return [];
 		}
 	}
@@ -1864,13 +1864,20 @@ Copyright 2026, SentaiBrad
 			frame.style.cssText = "position:fixed;left:0;top:0;width:100vw;height:100vh;border:0;opacity:0;pointer-events:none;z-index:-2147483647";
 			let tries = 0;
 			let lastCount = -1;
+			// Always resolves and removes the frame, so a failed copy can't
+			// leave the fill waiting for good.
 			const finish = (cells) => {
 				clearInterval(poll);
-				const copies = cells.map((cell) => document.importNode(cell, true));
+				let copies = [];
+				try {
+					copies = cells.map((cell) => document.importNode(cell, true));
+				} catch (error) {
+					recordError("page fill: copying cards", error);
+				}
 				frame.remove();
 				resolve(copies);
 			};
-			const poll = setInterval(() => {
+			const poll = setInterval(guard("page fill: frame", () => {
 				tries++;
 				let cells = [];
 				let atBottom = true;
@@ -1890,7 +1897,7 @@ Copyright 2026, SentaiBrad
 				if (cells.length && cells.length === lastCount && atBottom) finish(cells);
 				else if (tries >= 60) finish(cells);
 				lastCount = cells.length;
-			}, 500);
+			}), 500);
 			frame.src = url;
 			document.body.append(frame);
 		});
