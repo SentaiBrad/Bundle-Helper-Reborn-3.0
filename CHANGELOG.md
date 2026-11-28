@@ -1,8 +1,11 @@
 # Changelog
 
+## 3.0.72
+
+- **Editions of games you own are marked partly owned.** When a store's edition ("STARFIELD - Premium Edition") is found on Steam as a package you don't own, but you own the game itself, the card gets the purple PARTIAL marking instead of nothing. This works for every site that looks names up on Steam. Saved name lookups are cleared once, so editions are looked up again and pick this up.
 ## 3.0.71
 
-- **Key shops: more region tags left off names.** Kinguin, Gamivo, Difmark and GameSeal titles with a region (Europe, Asia, North America, Latin America, TR, AR, IN, CIS, RU, BR, MENA, SEA and more, besides the earlier EU, US, RoW and Global) are now matched on Steam. Combined regions ("EU/NA", "EU & UK"), regions in brackets ("(EU)") and regions at the very end of a title are handled too. Region codes are only taken in capitals, so names like "Among Us" stay whole.
+- **Key shops: more region tags left off names.** Kinguin, Gamivo, Difmark and GameSeal titles with a region (Europe, Asia, North America, Latin America, TR, AR, CIS, RU, BR, MENA, SEA and more, besides the earlier EU, US, RoW and Global) are now matched on Steam. Combined regions ("EU/NA", "EU & UK"), regions in brackets ("(EU)") and regions at the very end of a title are handled too. Region codes are only taken in capitals, so names like "Among Us" stay whole.
 
 ## 3.0.70
 

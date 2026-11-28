@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.71
+// @version         3.0.72
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://dailyindiegame.com/*
 // @match           *://gg.deals/*
@@ -496,8 +496,8 @@ Copyright 2026, SentaiBrad
 			return {css: state.css, text: state.label || `pack of ${match.members.length}, none owned`};
 		}
 		const css = classForMatch(match);
-		const words = {bh_owned: "owned", bh_wished: "wishlisted", bh_ignored: "ignored"};
-		return {css, text: `${words[css] ?? "not owned"}, ${match.type} ${match.id}`};
+		const words = {bh_owned: "owned", bh_wished: "wishlisted", bh_ignored: "ignored", bh_partial: "edition not owned, game owned"};
+		return {css, text: `${words[css] ?? "not owned"}, ${match.type} ${match.id}` + (match.base ? ` (game ${match.base})` : "")};
 	}
 
 	//////////////////////////////////////////////////
@@ -829,7 +829,7 @@ Copyright 2026, SentaiBrad
 	// reads the stored copy first and changes only its own entries; writing back
 	// a copy read earlier would undo what other tabs saved or cleared since.
 	const savedLookupsKey = "bh_title_cache";
-	const savedLookupsVersion = 5;
+	const savedLookupsVersion = 6;
 	const savedMatchDays = 30;
 	const savedMissDays = 1;
 	let savedLookups = null;
@@ -1025,7 +1025,9 @@ Copyright 2026, SentaiBrad
 			log("packages of", game, "->", packages === null ? "ERROR" : packages.map((p) => `${p.appid} ${p.title}`));
 			if (packages === null) { hadError = true; continue; }
 			const packageid = pickSteamMatch(title, packages);
-			if (packageid) { log("matched package", packageid); return {result: {type: "sub", id: packageid}, cacheable: true}; }
+			// The game is kept with the package: owning the game but not this
+			// edition marks it partly owned.
+			if (packageid) { log("matched package", packageid, "of game", game); return {result: {type: "sub", id: packageid, base: game}, cacheable: true}; }
 		}
 		// A store's own edition of a game ("Paradise Killer: Perfect 25 Edition",
 		// "NBA 2K27 Deluxe Edition") that Steam doesn't sell under that name is
@@ -1444,9 +1446,16 @@ Copyright 2026, SentaiBrad
 		return {css: "", label: ""};
 	}
 
+	// An edition found by name (a Steam package of a game, match.base) that
+	// isn't owned, while its game is, is partly owned: "STARFIELD - Premium
+	// Edition" when you own STARFIELD.
 	function classForMatch(match) {
 		if (match.type === "app") return getClassForAppId(match.id);
-		if (match.type === "sub") return getClassForSubId(match.id);
+		if (match.type === "sub") {
+			const css = getClassForSubId(match.id);
+			if (css !== "bh_owned" && match.base && getClassForAppId(match.base) === "bh_owned") return "bh_partial";
+			return css;
+		}
 		return "";
 	}
 
@@ -1731,7 +1740,7 @@ Copyright 2026, SentaiBrad
 		"GLOBAL", "Global", "WORLDWIDE", "Worldwide", "ROW", "RoW",
 		"EU", "EUROPE", "Europe", "EMEA", "UK",
 		"US", "USA", "NA", "NORTH AMERICA", "North America", "LATAM", "Latam", "LATIN AMERICA", "Latin America",
-		"ASIA", "Asia", "SEA", "APAC", "MENA", "CIS", "RU", "TR", "AR", "IN", "BR",
+		"ASIA", "Asia", "SEA", "APAC", "MENA", "CIS", "RU", "TR", "AR", "BR",
 	].join("|");
 	// One region or several ("EU/NA", "EU & UK"), maybe in brackets, maybe with
 	// a note after it ("EU (without RU/CIS)").
