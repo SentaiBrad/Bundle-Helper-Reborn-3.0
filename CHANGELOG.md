@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.67
+
+- **New site: Digiphile.** Its collections (bundles) are marked from Digiphile's own Steam IDs, so there's no guessing by name and no Steam searches. Each game gets the frame, label and Steam button on its cover; items without a Steam ID (wallpapers, books) are left alone.
+- **itch.io creator pages** (`name.itch.io`) are marked like the rest of itch.io. The script didn't run on them before.
+
 ## 3.0.66
 
 - **New sites: gg.deals, IsThereAnyDeal and AllKeyShop.** Their deal lists show every store's price for a game, so games you own, have wishlisted or ignored are now marked there, whichever store the deal is from. None of them shows Steam IDs, so each game's name is looked up on Steam.

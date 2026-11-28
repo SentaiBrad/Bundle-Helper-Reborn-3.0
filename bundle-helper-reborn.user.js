@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.66
+// @version         3.0.67
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://dailyindiegame.com/*
 // @match           *://gg.deals/*
@@ -35,6 +35,9 @@
 // @match           *://difmark.com/*
 // @match           *://www.difmark.com/*
 // @match           *://itch.io/*
+// @match           *://*.itch.io/*
+// @match           *://digiphile.co/*
+// @match           *://www.digiphile.co/*
 // @match           *://kinguin.net/*
 // @match           *://www.kinguin.net/*
 // @match           *://tiltify.com/*
@@ -1736,17 +1739,23 @@ Copyright 2026, SentaiBrad
 	// "GIFT") stay on top of them.
 	function markKeyShopCard(card, cover, name, source) {
 		card.classList.add("bh_already_processed", "bh_keyshop_card");
-		lookUpAndMark(card, name, source, (match) => {
-			makeCard(cover);
-			cover.style.setProperty("--bh-layer", "auto");
-			const image = [...cover.children].find((child) => child.matches("img") || child.querySelector("img"));
-			const marking = [cover.querySelector(":scope > bh-frame"), cover.querySelector(":scope > bh-label")];
-			if (image) image.after(...marking);
-			else cover.prepend(...marking);
-			markMatch(card, match, (link) => {
-				link.classList.add("bh_cover_steamlink");
-				cover.appendChild(link);
-			});
+		lookUpAndMark(card, name, source, (match) => markOnCover(card, cover, match));
+	}
+
+	// Marks a card from a match (looked up, or the store's own Steam ID) with
+	// the frame, label and Steam button on its cover, as markKeyShopCard
+	// describes.
+	function markOnCover(card, cover, match) {
+		card.classList.add("bh_keyshop_card");
+		makeCard(cover);
+		cover.style.setProperty("--bh-layer", "auto");
+		const image = [...cover.children].find((child) => child.matches("img") || child.querySelector("img"));
+		const marking = [cover.querySelector(":scope > bh-frame"), cover.querySelector(":scope > bh-label")];
+		if (image) image.after(...marking);
+		else cover.prepend(...marking);
+		markMatch(card, match, (link) => {
+			link.classList.add("bh_cover_steamlink");
+			cover.appendChild(link);
 		});
 	}
 
@@ -1860,6 +1869,44 @@ Copyright 2026, SentaiBrad
 					item.insertAdjacentElement("beforebegin", link);
 				},
 			});
+		},
+		"digiphile.co": function() {
+			// Collection pages: Steam IDs from Digiphile's own page data, where each
+			// item has its "title" and, for a game, its "steamAppId". The page is
+			// a Next.js app that keeps that data in self.__next_f, a list of text
+			// chunks. Game cards are found by their cover's alt text, which is the
+			// item's title. Items without a Steam ID (soundtracks, books,
+			// wallpapers) are left alone.
+			document.body.classList.add("bh_basic_style");
+			const steamIds = new Map();
+			let chunksRead = 0;
+			function readPageData() {
+				const chunks = unsafeWindow.self?.__next_f;
+				if (!Array.isArray(chunks) || chunks.length === chunksRead) return;
+				chunksRead = chunks.length;
+				const text = chunks.map((chunk) => (typeof chunk?.[1] === "string" ? chunk[1] : "")).join("");
+				for (const found of text.matchAll(/"title":"((?:[^"\\]|\\.)*)"(?:(?!"title":)[\s\S])*?"steamAppId":(\d+)/g)) {
+					let title = found[1];
+					try { title = JSON.parse(`"${found[1]}"`); } catch { /* keep it as written */ }
+					steamIds.set(title.trim(), Number(found[2]));
+				}
+			}
+			function processDigiphile() {
+				readPageData();
+				noteRule("Digiphile games with a Steam ID in the page data", steamIds.size);
+				for (const img of document.querySelectorAll("img[alt]")) {
+					const id = steamIds.get(img.alt.trim());
+					if (!id) continue;
+					const card = img.closest("div.group");
+					const cover = img.parentElement;
+					if (!card || !cover || card.classList.contains("bh_already_processed")) continue;
+					card.classList.add("bh_already_processed");
+					const match = {type: "app", id};
+					recordItem(img.alt, "Digiphile's own Steam ID", match);
+					markOnCover(card, cover, match);
+				}
+			}
+			watchAllForChanges("body", processDigiphile, 1000);
 		},
 		"difmark.com": function() {
 			// Catalog pages (Steam games, other launchers, DLC): product cards matched by name, "Factorio (PC)".
@@ -2506,7 +2553,7 @@ Copyright 2026, SentaiBrad
 			watchAllForChanges("body", processItad, 1000);
 		},
 		"itch.io": function() {
-			// Browse pages: game cells matched by title. The title is the link in
+			// Browse, sale and creator pages ("name.itch.io"): game cells matched by title. The title is the link in
 			// .game_title, next to the price tag. Some titles start with an
 			// invisible zero-width space, which would end up in the Steam search.
 			document.body.classList.add("bh_basic_style");
@@ -3357,8 +3404,15 @@ Copyright 2026, SentaiBrad
 		return document.location.hostname.replace(/^www\./, "");
 	}
 
+	// A subdomain with no handler of its own uses its parent's: an itch.io
+	// creator page ("name.itch.io") is itch.io's. Only hosts the @match lines
+	// allow get this far.
 	function processSite() {
-		const hostname = siteHostname();
+		let hostname = siteHostname();
+		if (!siteMapping[hostname]) {
+			const parent = hostname.slice(hostname.indexOf(".") + 1);
+			if (siteMapping[parent]) hostname = parent;
+		}
 		const handler = siteMapping[hostname];
 		debugState.site_handler = handler ? hostname : "";
 		if (!handler) return;

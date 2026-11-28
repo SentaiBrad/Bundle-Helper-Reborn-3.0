@@ -46,7 +46,8 @@ Updates are picked up automatically from this repository.
 | Green Man Gaming Bundles | Game title, looked up on Steam | Working on bundle pages |
 | gg.deals, IsThereAnyDeal, AllKeyShop | Game title, looked up on Steam | Working on deal lists and AllKeyShop's catalogue; game pages not yet checked |
 | Kinguin, Gamivo, Difmark, GameSeal | Game title, looked up on Steam (keys for any launcher or console, checked against your Steam library) | Working on home pages and store listings; product pages not yet checked |
-| itch.io | Game title, looked up on Steam | Working on browse pages. `itch.io` only, not creator pages (`name.itch.io`). |
+| Digiphile | Digiphile's own data, which includes Steam IDs | Working on collection pages |
+| itch.io | Game title, looked up on Steam | Working on browse, sale and creator pages (`name.itch.io`) |
 | AStats, DailyIndieGame, IndieGala, SGTools, SteamGifts, SteamGround | Steam links, images or IDs on the page | Carried over from 2.x, not yet checked in 3.0 |
 | SteamDB, Tiltify, HRK Game, G2A | Steam links on the page | Not working; to be checked and rewritten |
 
