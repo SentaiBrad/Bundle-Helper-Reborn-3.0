@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.69
+// @version         3.0.70
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://dailyindiegame.com/*
 // @match           *://gg.deals/*
@@ -1728,11 +1728,12 @@ Copyright 2026, SentaiBrad
 	// A region before the platform or the kind of key: "Baldur's Gate 3 EU PC
 	// Steam Altergift", "Football Manager 27 EU (without RU/CIS) PC Steam CD
 	// Key". Upper case only, so "Among Us" stays.
-	const keyShopRegion = /\s+(EU|US|NA|UK|ROW|EMEA|LATAM|GLOBAL|Global|Worldwide)(\s+\([^)]*\))?(?=\s+(PC\s+)?[A-Za-z.]+\s+(CD\s+)?(Key|Gift|Altergift|Code)\b)/g;
+	const keyShopRegion = /\s+(EU|US|NA|UK|ROW|RoW|EMEA|LATAM|GLOBAL|Global|Worldwide)(\s+\([^)]*\))?(?=\s+(PC\s+)?[A-Za-z.]+\s+(CD\s+)?(Key|Gift|Altergift|Code)\b)/g;
 
-	// Kinguin and Gamivo: names with the kind of key, sometimes a region before it.
+	// Kinguin and Gamivo: names with the kind of key, sometimes a region before
+	// it, and sometimes "DLC" after the name ("Poppy Playtime - Chapter 2 DLC").
 	function keyShopGameName(title) {
-		const name = keyTypeGameName(title.replace(keyShopRegion, ""));
+		const name = keyTypeGameName(title.replace(keyShopRegion, "")).replace(/\s+DLC$/i, "").trim();
 		return isNotAGame(name) ? "" : name;
 	}
 
@@ -2616,7 +2617,16 @@ Copyright 2026, SentaiBrad
 			// nearest ancestor with the cover image. Home page cards are links with
 			// a data-testid like "recommended-product-…", the name in a
 			// carousel-item-product-name and the cover in the box just before it.
+			// In grid view the cover is a flex box and its image gets layer 2, which
+			// would hide the frame and label; they go on layer 2 as well (after the
+			// image, so above it), under the discount badge (layer 3).
 			document.body.classList.add("bh_basic_style");
+			GM_addStyle(`
+				.bh_keyshop_card .bh_card > bh-frame,
+				.bh_keyshop_card .bh_card > bh-label {
+					z-index: 2;
+				}
+			`);
 			function kinguinCard(titleLink) {
 				let card = titleLink.closest("h3");
 				for (let i = 0; i < 5 && card && !card.querySelector("img"); i++) card = card.parentElement;

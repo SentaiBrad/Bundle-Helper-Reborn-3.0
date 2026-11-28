@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.70
+
+- **Kinguin's grid view shows the marking again.** In a narrow window Kinguin switches to grid view and puts the cover image on a higher layer, which hid the frame and label. They now sit above the image and under the discount badge.
+- **More key shop names found on Steam.** Kinguin, Difmark, Gamivo and GameSeal titles ending in "RoW" (rest of world) or "DLC" now have that left off before the Steam search, so games like "Baldur's Gate 3 RoW" are matched.
+
 ## 3.0.69
 
 - **Kinguin's Steam games page is marked.** Kinguin's cards on /steam-games (and its list view) no longer carry the marker the script looked for, so nothing was found there. Cards are now found from the game's name link, which every listing card has.
