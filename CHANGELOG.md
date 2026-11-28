@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.0.73
+
+- **Editions are no longer matched to a different edition.** "Marvel's Spider-Man 2 - Digital Deluxe Edition" was matched to the plain Spider-Man 2, because the last matching step left the edition words out of both names. Steam packages (editions) are now only matched with their edition kept.
+- **Editions found under Steam's own name for the game.** A store's "Evil Genius 2: World Domination Deluxe Edition" now matches Steam's "Evil Genius 2 Deluxe Edition": when the game is certain, the package with the same edition is used, as long as only one package has it.
+- **Editions Steam doesn't sell on its own are marked partly owned** (purple) when you own the game, instead of owned, since the edition's extras can't be checked. "Standard Edition" counts as the game itself.
+- Saved name lookups are cleared once, so editions are looked up again.
+
 ## 3.0.72
 
 - **Editions of games you own are marked partly owned.** When a store's edition ("STARFIELD - Premium Edition") is found on Steam as a package you don't own, but you own the game itself, the card gets the purple PARTIAL marking instead of nothing. This works for every site that looks names up on Steam. Saved name lookups are cleared once, so editions are looked up again and pick this up.

@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.72
+// @version         3.0.73
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://dailyindiegame.com/*
 // @match           *://gg.deals/*
@@ -496,8 +496,8 @@ Copyright 2026, SentaiBrad
 			return {css: state.css, text: state.label || `pack of ${match.members.length}, none owned`};
 		}
 		const css = classForMatch(match);
-		const words = {bh_owned: "owned", bh_wished: "wishlisted", bh_ignored: "ignored", bh_partial: "edition not owned, game owned"};
-		return {css, text: `${words[css] ?? "not owned"}, ${match.type} ${match.id}` + (match.base ? ` (game ${match.base})` : "")};
+		const words = {bh_owned: "owned", bh_wished: "wishlisted", bh_ignored: "ignored", bh_partial: match.edition ? "game owned, edition not on Steam" : "edition not owned, game owned"};
+		return {css, text: `${words[css] ?? "not owned"}, ${match.type} ${match.id}` + (match.base ? ` (game ${match.base})` : "") + (match.edition && css !== "bh_partial" ? " (edition of this game)" : "")};
 	}
 
 	//////////////////////////////////////////////////
@@ -806,9 +806,27 @@ Copyright 2026, SentaiBrad
 		return title.replace(/(\s*:\s+|\s+[-–—]\s+)[^:\-–—]*\bedition\s*$/i, "").trim() || title;
 	}
 
+	// Packages are editions, so a package is never matched by leaving the
+	// edition words out: "Marvel's Spider-Man 2 - Digital Deluxe Edition" isn't
+	// the package "Marvel's Spider-Man 2".
+	const packageMatchAttempts = titleMatchAttempts.slice(0, -1);
+
+	// The edition at the end of a title, as a comparison key: "Evil Genius 2:
+	// World Domination Deluxe Edition" and "Evil Genius 2 Deluxe Edition" both
+	// give "deluxe". "" when the title has none.
+	function editionKey(title) {
+		const rest = title.trim().slice(withoutEditionWords(title).length);
+		return normalizeTitle(rest).replace(/(^| )edition$/, "").trim();
+	}
+
+	// "Standard Edition" is the plain game.
+	function withoutStandardEdition(title) {
+		return title.replace(/[\s:\-–—]*\bstandard(\s+edition)?\s*$/i, "").trim() || title;
+	}
+
 	// candidates: [{appid, title}] from one Steam search. Returns an appid or 0.
-	function pickSteamMatch(title, candidates) {
-		for (const [i, makeKey] of titleMatchAttempts.entries()) {
+	function pickSteamMatch(title, candidates, attempts = titleMatchAttempts) {
+		for (const [i, makeKey] of attempts.entries()) {
 			const key = makeKey(title);
 			if (!key) continue;
 			const ids = new Set(candidates.filter((c) => makeKey(c.title) === key).map((c) => c.appid));
@@ -829,7 +847,7 @@ Copyright 2026, SentaiBrad
 	// reads the stored copy first and changes only its own entries; writing back
 	// a copy read earlier would undo what other tabs saved or cleared since.
 	const savedLookupsKey = "bh_title_cache";
-	const savedLookupsVersion = 6;
+	const savedLookupsVersion = 7;
 	const savedMatchDays = 30;
 	const savedMissDays = 1;
 	let savedLookups = null;
@@ -1020,23 +1038,35 @@ Copyright 2026, SentaiBrad
 			else addGames(dotted);
 		}
 		log("games whose name starts the title:", games);
+		const packageTitle = withoutStandardEdition(title.trim());
 		for (const game of games.slice(0, 2)) {
 			const packages = await getSteamPackages(game);
 			log("packages of", game, "->", packages === null ? "ERROR" : packages.map((p) => `${p.appid} ${p.title}`));
 			if (packages === null) { hadError = true; continue; }
-			const packageid = pickSteamMatch(title, packages);
+			let packageid = pickSteamMatch(packageTitle, packages, packageMatchAttempts);
+			// The same edition under Steam's own name for the game: the store's
+			// "Evil Genius 2: World Domination Deluxe Edition" is Steam's "Evil
+			// Genius 2 Deluxe Edition". Only when exactly one package has it.
+			const wantedEdition = editionKey(packageTitle);
+			if (!packageid && wantedEdition) {
+				const sameEdition = packages.filter((p) => editionKey(p.title) === wantedEdition);
+				if (sameEdition.length === 1) packageid = sameEdition[0].appid;
+			}
 			// The game is kept with the package: owning the game but not this
 			// edition marks it partly owned.
 			if (packageid) { log("matched package", packageid, "of game", game); return {result: {type: "sub", id: packageid, base: game}, cacheable: true}; }
 		}
 		// A store's own edition of a game ("Paradise Killer: Perfect 25 Edition",
-		// "NBA 2K27 Deluxe Edition") that Steam doesn't sell under that name is
-		// the game itself, as long as the name before ":" or " - ", or the name
-		// without its edition, is exactly that game's.
+		// "Marvel's Spider-Man 2 - Digital Deluxe Edition") that Steam doesn't
+		// sell under that name, as long as the name before ":" or " - ", or the
+		// name without its edition, is exactly that game's. Owning the game marks
+		// it partly owned (the edition's extras can't be checked); a "Standard
+		// Edition" is the game itself.
 		if (!hadError && (/\bedition$/i.test(title.trim()) || plain !== title)) {
 			const keys = [base, plain].map((name) => normalizeTitle(spellGreek(name)));
 			const game = candidatesSeen.find((c) => keys.includes(normalizeTitle(spellGreek(c.title))));
-			if (game) { log("edition of game", game.appid); return {result: {type: "app", id: game.appid}, cacheable: true}; }
+			const standard = packageTitle !== title.trim();
+			if (game) { log(standard ? "standard edition of game" : "edition of game", game.appid); return {result: standard ? {type: "app", id: game.appid} : {type: "app", id: game.appid, edition: true}, cacheable: true}; }
 		}
 		if (hadError) { log("no match, but a request failed: not saved, will be tried again"); throw lookupFailed; }
 		log("no match (saved as a miss for 1 day)");
@@ -1450,7 +1480,10 @@ Copyright 2026, SentaiBrad
 	// isn't owned, while its game is, is partly owned: "STARFIELD - Premium
 	// Edition" when you own STARFIELD.
 	function classForMatch(match) {
-		if (match.type === "app") return getClassForAppId(match.id);
+		if (match.type === "app") {
+			const css = getClassForAppId(match.id);
+			return match.edition && css === "bh_owned" ? "bh_partial" : css;
+		}
 		if (match.type === "sub") {
 			const css = getClassForSubId(match.id);
 			if (css !== "bh_owned" && match.base && getClassForAppId(match.base) === "bh_owned") return "bh_partial";
