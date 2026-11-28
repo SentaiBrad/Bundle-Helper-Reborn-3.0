@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.73
+// @version         3.0.74
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://dailyindiegame.com/*
 // @match           *://gg.deals/*
@@ -93,6 +93,11 @@ Copyright 2026, SentaiBrad
 		{id: "panel_corner", group: "Panel", label: "Corner", type: "choice", default: "left",
 			choices: [["left", "Left"], ["right", "Right"]]},
 		{id: "card_labels", group: "Marking", label: "Labels on cards", type: "switch", default: true},
+		{id: "filter", group: "Filter", label: "Cards to show", type: "choice", default: "all",
+			choices: [["all", "All"], ["hide_owned", "Hide owned"], ["wishlist", "Wishlist only"]],
+			info: "Hides cards on store and bundle listings. Hide owned hides only fully owned cards (green); partly owned, wishlisted, ignored, not owned and unmatched cards stay. Wishlist only keeps wishlisted games and packs with a wishlisted game in them. The shop's own result count and pages don't change."},
+		{id: "filter_count", group: "Filter", label: "Show how many are hidden", type: "switch", default: true,
+			info: "Shows \"12 hidden\" in the panel and its bar while a filter is on, so a short page doesn't look broken."},
 		{id: "background_tabs", group: "Links", label: "Steam links open in a background tab", type: "switch", default: true},
 		{id: "steam_requests", group: "Steam", label: "Requests at once", type: "choice", default: "4",
 			choices: [["1", "1"], ["4", "4"], ["8", "8"]],
@@ -162,6 +167,7 @@ Copyright 2026, SentaiBrad
 	// Page-wide effects of the settings; the panel applies its own on update.
 	function applySettings() {
 		document.documentElement.classList.toggle("bh_no_card_labels", !getSetting("card_labels"));
+		filterAllCards();
 		thePanel?.applyLayout();
 		thePanel?.update();
 	}
@@ -1174,6 +1180,11 @@ Copyright 2026, SentaiBrad
 		resolveName(name).then((match) => {
 			recordItem(name, source, match);
 			if (match) mark(match);
+			else {
+				// Unmatched: only the filter's "Wishlist only" hides it.
+				element.classList.add("bh_nomatch");
+				filterCard(element);
+			}
 		}).catch(onLookupError(element, name, source));
 	}
 
@@ -1513,7 +1524,8 @@ Copyright 2026, SentaiBrad
 	// Steam data saved now.
 	function applyMarking(element, match) {
 		markedMatches.set(element, match);
-		element.classList.remove(...markingClasses);
+		element.classList.remove(...markingClasses, "bh_has_wish");
+		element.classList.add("bh_checked");
 		element.style.removeProperty("--bh-label");
 		let css;
 		if (match.type === "pack") {
@@ -1523,6 +1535,7 @@ Copyright 2026, SentaiBrad
 				element.classList.add("bh_pack");
 				element.style.setProperty("--bh-label", JSON.stringify(state.label));
 			}
+			if (match.members.some((member) => classForMatch(member) === "bh_wished")) element.classList.add("bh_has_wish");
 		} else {
 			css = classForMatch(match);
 		}
@@ -1530,6 +1543,62 @@ Copyright 2026, SentaiBrad
 			element.classList.add(css);
 			noteMarked();
 		}
+		filterCard(element);
+	}
+
+	//////////////////////////////////////////////////
+	// Filter (setting "Cards to show"): hides listing cards by their marking.
+	// Only cards are hidden (an element with the frame and label, or a key
+	// shop card), never a link in text or a product page's own game. The
+	// hidden box is the card, or the wrappers around it that hold nothing
+	// else (Fanatical's grid column), so the grid closes up instead of
+	// leaving holes. Cards are checked again whenever their marking changes.
+
+	const cardSelector = ".bh_card, .bh_keyshop_card";
+	// An unmatched item never gets a frame, so it counts as a card when it
+	// sits in a grid next to marked cards.
+	function isFilterableCard(element) {
+		if (element.matches(cardSelector) || element.querySelector(":scope > .bh_card")) return true;
+		if (!element.classList.contains("bh_nomatch")) return false;
+		const siblings = filterBox(element).parentElement?.children ?? [];
+		return [...siblings].some((sibling) => sibling.matches(cardSelector) || sibling.querySelector(cardSelector));
+	}
+
+	function filterBox(element) {
+		let box = element;
+		for (let i = 0; i < 3; i++) {
+			const parent = box.parentElement;
+			if (!parent || parent === document.body || parent.children.length !== 1) break;
+			box = parent;
+		}
+		return box;
+	}
+
+	function shouldHide(element) {
+		const mode = getSetting("filter");
+		if (mode === "hide_owned") return element.classList.contains("bh_owned");
+		if (mode === "wishlist") return !element.classList.contains("bh_wished") && !element.classList.contains("bh_has_wish");
+		return false;
+	}
+
+	function filterCard(element) {
+		if (!isFilterableCard(element)) return;
+		const box = filterBox(element);
+		const hide = shouldHide(element);
+		if (box.classList.contains("bh_filtered") !== hide) {
+			box.classList.toggle("bh_filtered", hide);
+			thePanel?.update();
+		}
+		// An unmatched item found before the cards around it were marked.
+		if (hide && getSetting("filter") === "wishlist") {
+			for (const item of document.querySelectorAll(".bh_nomatch")) {
+				if (item !== element && !filterBox(item).classList.contains("bh_filtered") && isFilterableCard(item)) filterBox(item).classList.add("bh_filtered");
+			}
+		}
+	}
+
+	function filterAllCards() {
+		for (const element of document.querySelectorAll(".bh_checked, .bh_nomatch")) filterCard(element);
 	}
 
 	// After fresh Steam data, every item already handled on the page is marked
@@ -2930,6 +2999,7 @@ Copyright 2026, SentaiBrad
 			<span class="wished" id="bar-wished"></span>
 			<span class="ignored" id="bar-ignored"></span>
 			<span class="note" id="bar-age"></span>
+			<span class="warn" id="bar-hidden" hidden></span>
 			<span class="warn" id="bar-signin" hidden>sign in to Steam</span>
 			<span class="problem" id="bar-problem" hidden></span>
 			<span class="icon">${panelIcons.expand}</span>
@@ -2950,6 +3020,7 @@ Copyright 2026, SentaiBrad
 				<div class="row"><span class="wished">Wishlist</span><span id="wishlist"></span></div>
 				<div class="row"><span class="ignored">Ignored</span><span id="ignored"></span></div>
 				<div class="row"><span>This page</span><span id="page"></span></div>
+				<div class="row" id="hidden-row" hidden><span>Filter</span><span id="hidden-count"></span></div>
 				<div class="actions"><button class="button" id="retry" title="Forget titles that weren't found and look them up again">Retry misses</button></div>
 			</div>
 			<div class="body" id="view-settings" hidden></div>
@@ -3019,8 +3090,7 @@ Copyright 2026, SentaiBrad
 		}
 		onClick("#copy", () => copyReport(buildDebugReport("all"), $("#debug-body"), $("#copy-note")));
 		onClick("#problem-details", () => showView("debug"));
-		onClick("#site-off-settings", () => showView("settings"));
-		onClick("#problem-report", () => reportProblem(null));
+		onClick("#site-off-settings", () => showView("settings"));		onClick("#problem-report", () => reportProblem(null));
 		onClick("#report", () => reportProblem($("#copy-note")));
 		buildSettingsView($("#view-settings"));
 
@@ -3047,6 +3117,13 @@ Copyright 2026, SentaiBrad
 				$("#bar-age").textContent = steamDataAge() ? `fetched ${steamDataAge() === "just now" ? "just now" : `${steamDataAge()} ago`}` : "never fetched";
 				$("#bar-signin").hidden = !steamLooksSignedOut;
 				$("#signin").hidden = !steamLooksSignedOut;
+				const filterMode = getSetting("filter");
+				const showHidden = filterMode !== "all" && getSetting("filter_count");
+				const hiddenText = `${document.querySelectorAll(".bh_filtered").length} hidden (${filterMode === "wishlist" ? "wishlist only" : "owned"})`;
+				$("#bar-hidden").hidden = !showHidden;
+				$("#bar-hidden").textContent = hiddenText;
+				$("#hidden-row").hidden = !showHidden;
+				$("#hidden-count").textContent = hiddenText;
 				const siteSwitch = settingDefinitions.find((d) => d.site && d.site === siteHostname());
 				$("#site-off").hidden = !siteSwitch || getSetting(siteSwitch.id);
 				$("#site-off-label").textContent = siteSwitch?.label ?? "";
@@ -3549,6 +3626,10 @@ Copyright 2026, SentaiBrad
 				overflow: visible;
 			}
 			.bh_no_card_labels bh-label {
+				display: none !important;
+			}
+			/* Cards hidden by the filter (filterCard). */
+			.bh_filtered {
 				display: none !important;
 			}
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.0.74
+
+- **New: filter for listing cards.** Settings has a new group, "Filter", with "Cards to show": **All** (the default), **Hide owned** or **Wishlist only**. Your choice is saved like the other settings and applies on every site with marked cards.
+  - Hide owned hides only fully owned (green) cards. Partly owned, wishlisted, ignored, not owned and unmatched cards stay.
+  - Wishlist only keeps wishlisted games and packs with a wishlisted game in them.
+  - The grid closes up around hidden cards. Only cards are hidden, never a link in text or the game on its own product page. Cards the script doesn't check (such as mystery bundles on Fanatical's listings) always stay.
+- **"Show how many are hidden"** (on by default) shows "7 hidden (owned)" in the panel and its bar while a filter is on. Switch it off to hide the count.
+
 ## 3.0.73
 
 - **Editions are no longer matched to a different edition.** "Marvel's Spider-Man 2 - Digital Deluxe Edition" was matched to the plain Spider-Man 2, because the last matching step left the edition words out of both names. Steam packages (editions) are now only matched with their edition kept.
