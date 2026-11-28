@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.77
+
+- **The filter works on Humble.** Humble's frame and label sit on the card's cover, deeper inside the card, which the filter didn't recognise as a card, so nothing was hidden. Now owned cards are hidden on the store's carousels and on its search and "view all" lists.
+- **Humble's search and "view all" lists are filled with its own Load More button.** While the filter hides cards on `/search`, the script presses Load More (up to 3 times) until as many show as the page started with. These are Humble's own cards, so everything on them works. The panel says how many were loaded ("50 more loaded (Load More × 1)").
+
 ## 3.0.76
 
 - **Page fill on Eneba, GameSeal and AllKeyShop.** Their listings (`/store/games`, `/steam/`, the catalogue) are filled from the next pages like Fanatical's when the filter hides cards. GameSeal doesn't allow its pages in a frame, so its next page is downloaded and read instead.

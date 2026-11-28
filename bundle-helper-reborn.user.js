@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.76
+// @version         3.0.77
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://dailyindiegame.com/*
 // @match           *://gg.deals/*
@@ -99,7 +99,7 @@ Copyright 2026, SentaiBrad
 		{id: "card_labels", group: "Marking", label: "Labels on cards", type: "switch", default: true},
 		{id: "filter", group: "Filter", label: "Cards to show", type: "choice", default: "all",
 			choices: [["all", "All"], ["hide_owned", "Hide owned"], ["wishlist", "Wishlist only"]],
-			info: "Hides cards on store and bundle listings. Hide owned hides only fully owned cards (green); partly owned, wishlisted, ignored, not owned and unmatched cards stay. Wishlist only keeps wishlisted games and packs with a wishlisted game in them. On Fanatical, Eneba, GameSeal, AllKeyShop and Kinguin listings, cards from the next pages (up to 3) are added so the page stays full; their links work, the shop's buttons on them (add to cart) don't."},
+			info: "Hides cards on store and bundle listings. Hide owned hides only fully owned cards (green); partly owned, wishlisted, ignored, not owned and unmatched cards stay. Wishlist only keeps wishlisted games and packs with a wishlisted game in them. On Fanatical, Eneba, GameSeal, AllKeyShop and Kinguin listings, cards from the next pages (up to 3) are added so the page stays full; their links work, the shop's buttons on them (add to cart) don't. On Humble's search and \"view all\" lists, its own Load More button is pressed instead (up to 3 times)."},
 		{id: "filter_count", group: "Filter", label: "Show how many are hidden", type: "switch", default: true,
 			info: "Shows \"12 hidden\" in the panel and its bar while a filter is on, so a short page doesn't look broken."},
 		{id: "background_tabs", group: "Links", label: "Steam links open in a background tab", type: "switch", default: true},
@@ -1561,8 +1561,10 @@ Copyright 2026, SentaiBrad
 	const cardSelector = ".bh_card, .bh_keyshop_card";
 	// An unmatched item never gets a frame, so it counts as a card when it
 	// sits in a grid next to marked cards.
+	// A marked item holding exactly one framed cover is a card too (Humble's
+	// frame is on the cover, deeper inside the card); never a whole section.
 	function isFilterableCard(element) {
-		if (element.matches(cardSelector) || element.querySelector(":scope > .bh_card")) return true;
+		if (element.matches(cardSelector) || element.querySelectorAll(".bh_card").length === 1) return true;
 		if (!element.classList.contains("bh_nomatch")) return false;
 		const siblings = filterBox(element).parentElement?.children ?? [];
 		return [...siblings].some((sibling) => sibling.matches(cardSelector) || sibling.querySelector(cardSelector));
@@ -1623,6 +1625,10 @@ Copyright 2026, SentaiBrad
 	//              it shows one; otherwise filling stops at an empty page
 	//   fetch:     true to download the page's HTML instead of using a frame
 	//              (pages that come ready from the server)
+	//   loadMore(): the shop's own "Load More" button, for listings that grow
+	//              in place: it's pressed instead, so the new cards are the
+	//              shop's own (everything on them works) and nothing is copied
+	//   pages:     only on these paths (a regular expression)
 
 	// For shops with generated class names: the element whose children hold
 	// the most matches of `selector` (one product link per card) is the grid.
@@ -1677,6 +1683,15 @@ Copyright 2026, SentaiBrad
 			first: 1,
 			lastPage: () => lastPageFromLinks("p"),
 		},
+		// The store's search and "view all" lists (/search): 50 cards and a
+		// Load More button. Class names are Tailwind utilities, so the grid is
+		// the element holding the most marked cards.
+		"humblebundle.com": {
+			pages: /^\/search/,
+			grid: (doc) => busiestParent(doc, ".bh_checked, .bh_nomatch"),
+			cell: () => true,
+			loadMore: () => [...document.querySelectorAll("button")].find((b) => /^load more$/i.test(b.textContent.trim()) && !b.disabled),
+		},
 		"fanatical.com": {
 			grid: (doc) => doc.querySelector(".ProductListing__grid"),
 			cell: (el) => el.matches(".ProductListing__grid__column"),
@@ -1726,6 +1741,7 @@ Copyright 2026, SentaiBrad
 
 	async function fillPage() {
 		const config = pageFillSites[siteHostname()];
+		if (config?.pages && !config.pages.test(location.pathname)) return;
 		const grid = config && pageFillGrid(config);
 		if (!grid || pageFill.running) return;
 		if (pageFill.url !== location.href || getSetting("filter") === "all") {
@@ -1737,6 +1753,10 @@ Copyright 2026, SentaiBrad
 		const ownCells = pageFillCells(config, grid);
 		const showing = ownCells.filter((cell) => !cell.classList.contains("bh_filtered")).length;
 		if (showing >= pageFill.target || pageFill.added >= pageFillMaxPages) return;
+		if (config.loadMore) {
+			await pressLoadMore(config, grid);
+			return;
+		}
 		const current = Number(new URL(location.href).searchParams.get(config.param)) || config.first;
 		const next = current + pageFill.added + 1;
 		if (pageFill.ended || (config.lastPage && next > config.lastPage())) return;
@@ -1780,6 +1800,37 @@ Copyright 2026, SentaiBrad
 		}
 		// The added cards are looked up and filtered over the next seconds;
 		// check again once that has settled.
+		schedulePageFill(4000);
+	}
+
+	// Listings that grow in place: presses the shop's Load More button and
+	// waits (up to 15 seconds) for its new cards. They're the shop's own, so
+	// the page's watcher marks them and nothing is copied.
+	async function pressLoadMore(config, grid) {
+		const button = config.loadMore();
+		if (!button || pageFill.ended) return;
+		const before = pageFillCells(config, grid).length;
+		pageFill.running = true;
+		try {
+			button.click();
+			let after = before;
+			for (let i = 0; i < 30 && after <= before; i++) {
+				await new Promise((resolve) => setTimeout(resolve, 500));
+				after = pageFillCells(config, pageFillGrid(config) ?? grid).length;
+			}
+			if (pageFill.url !== location.href) return;
+			if (after <= before) {
+				pageFill.ended = true;
+				debugLog.add("page fill", "Load More added no cards: stopped");
+				return;
+			}
+			pageFill.added++;
+			pageFill.cards += after - before;
+			debugLog.add("page fill", `pressed Load More: ${after - before} cards`);
+			thePanel?.update();
+		} finally {
+			pageFill.running = false;
+		}
 		schedulePageFill(4000);
 	}
 
@@ -3364,7 +3415,7 @@ Copyright 2026, SentaiBrad
 				const filterMode = getSetting("filter");
 				const showHidden = filterMode !== "all" && getSetting("filter_count");
 				const hiddenText = `${document.querySelectorAll(".bh_filtered").length} hidden (${filterMode === "wishlist" ? "wishlist only" : "owned"})` +
-					(pageFill.added ? ` · ${pageFill.cards} added from the next ${pageFill.added === 1 ? "page" : `${pageFill.added} pages`}` : "");
+					(!pageFill.added ? "" : pageFillSites[siteHostname()]?.loadMore ? ` · ${pageFill.cards} more loaded (Load More × ${pageFill.added})` : ` · ${pageFill.cards} added from the next ${pageFill.added === 1 ? "page" : `${pageFill.added} pages`}`);
 				$("#bar-hidden").hidden = !showHidden;
 				$("#bar-hidden").textContent = hiddenText;
 				$("#hidden-row").hidden = !showHidden;
