@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.68
+// @version         3.0.69
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://dailyindiegame.com/*
 // @match           *://gg.deals/*
@@ -2610,17 +2610,27 @@ Copyright 2026, SentaiBrad
 			// Listings, search and the home page's rows: product cards matched by
 			// name. Kinguin has no Steam IDs on the page; its class names are
 			// generated, so only its data-cy and data-testid attributes are used.
-			// Listing cards are [data-cy=productCard] with the name in an h3; home
-			// page cards are links with a data-testid like
-			// "recommended-product-…", the name in a carousel-item-product-name
-			// and the cover in the box just before it.
+			// Listing and catalogue cards (grid or list view) have the name in an
+			// h3 holding the product link; some carry data-cy="productCard", some
+			// (/steam-games) don't, so the card is found from that link: the
+			// nearest ancestor with the cover image. Home page cards are links with
+			// a data-testid like "recommended-product-…", the name in a
+			// carousel-item-product-name and the cover in the box just before it.
 			document.body.classList.add("bh_basic_style");
+			function kinguinCard(titleLink) {
+				let card = titleLink.closest("h3");
+				for (let i = 0; i < 5 && card && !card.querySelector("img"); i++) card = card.parentElement;
+				return card?.querySelector("img") ? card : null;
+			}
 			function processKinguin() {
-				noteRule("Kinguin product cards ([data-cy=productCard])", document.querySelectorAll('[data-cy="productCard"]').length);
-				for (const card of document.querySelectorAll('[data-cy="productCard"]:not(.bh_already_processed)')) {
-					const cover = card.querySelector("img")?.parentElement;
-					const name = keyShopGameName(card.querySelector("h3")?.textContent.trim() ?? "");
-					if (!cover || !name) continue;
+				const titleLinks = document.querySelectorAll('h3 a[href*="/category/"]');
+				noteRule("Kinguin product cards (h3 product links)", titleLinks.length);
+				for (const titleLink of titleLinks) {
+					const card = kinguinCard(titleLink);
+					if (!card || card.classList.contains("bh_already_processed")) continue;
+					const cover = card.querySelector("img").parentElement;
+					const name = keyShopGameName(titleLink.closest("h3").textContent.trim());
+					if (!name) continue;
 					markKeyShopCard(card, cover, name, "Kinguin card title, looked up on Steam");
 				}
 				noteRule("Kinguin home page cards (a[data-testid*=-product-])", document.querySelectorAll('a[data-testid*="-product-"]').length);

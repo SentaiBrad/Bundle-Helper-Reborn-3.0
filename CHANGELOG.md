@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.69
+
+- **Kinguin's Steam games page is marked.** Kinguin's cards on /steam-games (and its list view) no longer carry the marker the script looked for, so nothing was found there. Cards are now found from the game's name link, which every listing card has.
+
 ## 3.0.68
 
 - **gg.deals and IsThereAnyDeal are off unless you switch them on.** Both already show your owned and wishlisted games themselves (gg.deals with a linked Steam account, IsThereAnyDeal with its collection, waitlist and ignore lists), so marking them twice isn't needed. Settings has a new group, "Sites with their own library marking", with a switch for each: "Mark games on gg.deals" and "Mark games on IsThereAnyDeal". Both start off; your choice is saved like the other settings. Switching one while you're on that site reloads the page so it takes effect at once.
