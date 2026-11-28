@@ -53,7 +53,7 @@ Updates are picked up automatically from this repository.
 | SGTools | Steam links on the game cards | Working on "Last bundled" and "Last free" |
 | SteamGround | Steam links on the page | Working on game pages; the home page's game list isn't marked |
 | SteamDB | Steam links on the page | Working on the sales page; other pages not yet checked |
-| AStats, DailyIndieGame, SteamGifts | Steam links, images or IDs on the page | Carried over from 2.x, not yet checked in 3.0 (their bot checks or timeouts stopped testing) |
+| AStats, SteamGifts | Steam links, images or IDs on the page | Carried over from 2.x, not yet checked in 3.0 (their bot checks or timeouts stopped testing) |
 | Tiltify, HRK Game, G2A | Steam links on the page | Not working; to be checked and rewritten |
 
 ## The corner panel

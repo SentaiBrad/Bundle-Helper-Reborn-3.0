@@ -4,8 +4,6 @@
 // @author          SentaiBrad
 // @version         3.0.82
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
-// @match           *://dailyindiegame.com/*
-// @match           *://www.dailyindiegame.com/*
 // @match           *://gg.deals/*
 // @match           *://isthereanydeal.com/*
 // @match           *://allkeyshop.com/*
@@ -2311,48 +2309,6 @@ Copyright 2026, SentaiBrad
 				itemSelector: "td > a > img.teaser[data-src]",
 				itemStringExtractor: (img) => img.dataset.src,
 				closestSelector: "td",
-			});
-		},
-		"dailyindiegame.com": function() {
-			// Game tables and key lists: Steam links, and the site's game-listing links (app ID in the address).
-			document.body.classList.add("bh_basic_style");
-			markElements({
-				rootSelector: ".DIG3_14_Gray",
-				itemSelector: "td.DIG3_14_Orange a[href*='store.steampowered.com/']",
-				itemStringExtractor: (a) => a.href,
-				closestSelector: "td",
-				addSteamLinkFunc: (item, closest, link) => {
-					item.insertAdjacentElement("beforebegin", link);
-				},
-			});
-			markElements({
-				rootSelector: "#DIG2TableGray",
-				itemSelector: "a[href*='store.steampowered.com/']",
-				itemStringExtractor: (a) => a.href,
-				closestSelector: "tr:has(> .XDIGcontent)",
-				addSteamLinkFunc: (item, closest, link) => {
-					item.insertAdjacentElement("beforebegin", link);
-				},
-			});
-			markElements({
-				rootSelector: ".DIG-SiteLinksLarge, #DIG2TableGray",
-				itemSelector: "a[href*='site_gamelisting_']:has(img)",
-				itemStringExtractor: (a) => a.href.replace(/site_gamelisting_([0-9]+)\.html.*/, "app/$1"),
-				closestSelector: "li, td",
-				addSteamLinkFunc: (item, closest, link) => {
-					link.style.position = "absolute";
-					link.style.bottom = "0";
-					link.style.right = "0";
-				},
-			});
-			markElements({
-				rootSelector: "#TableKeys",
-				itemSelector: "a[href*='site_gamelisting_']",
-				itemStringExtractor: (a) => a.href.replace(/site_gamelisting_([0-9]+)\.html.*/, "app/$1"),
-				closestSelector: "tr",
-				addSteamLinkFunc: (item, closest, link) => {
-					item.insertAdjacentElement("beforebegin", link);
-				},
 			});
 		},
 		"digiphile.co": function() {

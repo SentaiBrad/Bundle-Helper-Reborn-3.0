@@ -2,7 +2,8 @@
 
 ## 3.0.82
 
-- **DailyIndieGame on `www.dailyindiegame.com`.** The script ran only on `dailyindiegame.com` without "www"; both addresses are the same site, and now both are covered.
+- **DailyIndieGame dropped.** The script no longer runs there; its handler and address are removed.
+- The README's site table lists what was checked on 2026-11-28.
 
 ## 3.0.81
 
