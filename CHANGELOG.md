@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.0.88
+
+- **Game pages are marked like cards.** On IndieGala, Eneba, GameBoost and Fanatical, a game's own page no longer outlines its title (or, on Fanatical, the whole header with the price and buttons). The frame, label and Steam button now go on the game's cover picture or main media, the same look as on every card. The filter never hides a game page's own game.
+- **The Steam button is easy to see on any picture**: Steam's dark icon now has a light edge and a shadow, and it's drawn as a picture so color add-ons such as Dark Reader no longer turn it pale.
+- **Region fixes:**
+  - AllKeyShop is switched to your currency every time you land on another currency's page, not only once per tab.
+  - A failed state lookup is no longer saved for 30 days; it's tried again on a later page (once per tab).
+
 ## 3.0.87
 
 Found by running the script's matching on about 3,200 real titles from Kinguin, GameSeal and Eneba against a real Steam library of 7,678 games, and checking every miss that had a similar owned name:

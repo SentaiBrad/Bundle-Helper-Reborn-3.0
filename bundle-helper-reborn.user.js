@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.87
+// @version         3.0.88
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://gg.deals/*
 // @match           *://isthereanydeal.com/*
@@ -1462,20 +1462,26 @@ Copyright 2026, SentaiBrad
 		return a;
 	}
 
+	// The Steam icon as a picture, not inline SVG: color add-ons (Dark Reader)
+	// repaint inline SVG on the page, which made the button pale, but leave
+	// pictures alone. Based on https://github.com/edent/SuperTinyIcons (steam.svg).
+	const steamIconUrl = "data:image/svg+xml," + encodeURIComponent(
+		'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="#fff">' +
+		'<path d="m0 0H512V512H0" fill="#171a21"/>' +
+		'<path d="m183 280 41 28 27 41 87-62-94-96"/>' +
+		'<circle cx="325" cy="191" r="74" fill="none" stroke="#fff" stroke-width="33"/>' +
+		'<ellipse cx="191" cy="340" fill="none" rx="56" ry="56" stroke="#fff" stroke-width="33"/>' +
+		"</svg>");
+
 	function createSteamButton(url) {
-		// Copied from: https://github.com/edent/SuperTinyIcons/blob/master/images/svg/steam.svg
-		const svg = `
-			<svg xmlns="http://www.w3.org/2000/svg" aria-label="Steam" role="img" viewBox="0 0 512 512" fill="#ebebeb">
-				<path d="m0 0H512V512H0" fill="#231f20"/>
-				<path d="m183 280 41 28 27 41 87-62-94-96"/>
-				<circle cx="325" cy="191" r="74" fill="none" stroke="#ebebeb" stroke-width="33"/>
-				<ellipse cx="191" cy="340" fill="none" rx="56" ry="56" stroke="#ebebeb" stroke-width="33"/>
-			</svg>
-		`;
 		const a = document.createElement("a");
 		a.href = url;
-		a.innerHTML = svg;
 		a.className = "bh_steamlink";
+		a.title = "Open on Steam";
+		const icon = document.createElement("img");
+		icon.src = steamIconUrl;
+		icon.alt = "Steam";
+		a.append(icon);
 		return a;
 	}
 
@@ -1661,6 +1667,7 @@ Copyright 2026, SentaiBrad
 	// An unmatched item never gets a frame, so it counts as a card when it
 	// sits in a grid next to marked cards.
 	function isFilterableCard(element) {
+		if (element.classList.contains("bh_game_page")) return false;
 		if (element.matches(filterCardSelector) || element.querySelectorAll(".bh_card").length === 1) return true;
 		if (!element.classList.contains("bh_nomatch")) return false;
 		const siblings = filterBox(element).parentElement?.children ?? [];
@@ -2071,6 +2078,14 @@ Copyright 2026, SentaiBrad
 	// No cookies go with the request; only the state is kept.
 	function refreshStateFromIp() {
 		if (!getSetting("region_ip_lookup") || getUnixTimestamp() - (savedRegion().ipTime ?? 0) < regionMaxAge) return Promise.resolve();
+		// A failed lookup isn't saved (it's tried again on a later page), but
+		// only once per tab, so a service that's down isn't asked on every page.
+		try {
+			if (sessionStorage.getItem("bh_region_ip_tried")) return Promise.resolve();
+			sessionStorage.setItem("bh_region_ip_tried", "1");
+		} catch {
+			return Promise.resolve();
+		}
 		return new Promise((resolve) => {
 			GM_xmlhttpRequest({
 				method: "GET",
@@ -2083,9 +2098,15 @@ Copyright 2026, SentaiBrad
 					if (typeof json === "string" || !json) {
 						try { json = JSON.parse(response.responseText); } catch { json = null; }
 					}
-					const state = json?.country_code === "US" && /^[A-Z]{2}$/.test(json.region_code ?? "") ? json.region_code : "";
+					// Only a real answer is saved: a country, and the state when it's the US.
+					if (response.status !== 200 || !/^[A-Z]{2}$/.test(json?.country_code ?? "")) {
+						debugLog.add("region", `IP lookup failed (HTTP ${response.status}); tried again on a later page`);
+						resolve();
+						return;
+					}
+					const state = json.country_code === "US" && /^[A-Z]{2}$/.test(json.region_code ?? "") ? json.region_code : "";
 					GM_setValue(regionKey, {...savedRegion(), state, ipTime: getUnixTimestamp()});
-					debugLog.add("region", state ? "state looked up from the IP" : "IP lookup gave no US state");
+					debugLog.add("region", state ? "state looked up from the IP" : "IP lookup: not in the US, no state");
 					resolve();
 				}),
 				onerror: () => resolve(),
@@ -2097,23 +2118,31 @@ Copyright 2026, SentaiBrad
 	// A store's own setting is changed at most once per tab for each wanted
 	// value, so a store that won't keep it can't make the page reload over
 	// and over.
-	function regionSwitchedThisTab(key) {
+	// Stores switched by address (AllKeyShop) are switched again whenever the
+	// user lands on another currency's address; only a switch in the last few
+	// seconds counts, in case a store ever sends the page straight back.
+	const regionAddressGuardMs = 15000;
+
+	function regionSwitchedThisTab(key, perAddress) {
 		try {
-			return Boolean(sessionStorage.getItem(key));
+			const at = Number(sessionStorage.getItem(key));
+			if (!at) return false;
+			return !perAddress || Date.now() - at < regionAddressGuardMs;
 		} catch {
 			return true;   // no tab storage: never switch, so it can't loop
 		}
 	}
 
 	function noteRegionSwitched(key) {
-		try { sessionStorage.setItem(key, "1"); } catch { /* checked above */ }
+		try { sessionStorage.setItem(key, String(Date.now())); } catch { /* checked above */ }
 	}
 
 	const regionSites = {
 		// Each currency has its own address (/blog/en-us/… for USD); the
 		// current one's link in the currency menu is "#". Any link to another
-		// currency's address shows that currency again, so this runs once per
-		// address rather than once per tab.
+		// currency's address shows that currency again, so this runs each
+		// time the user lands on one (it can't loop: on the wanted currency's
+		// page that link is "#").
 		"allkeyshop.com": {
 			perAddress: true,
 			currency({currency}) {
@@ -2174,7 +2203,7 @@ Copyright 2026, SentaiBrad
 		await refreshStateFromIp();
 		const wanted = wantedRegion();
 		const key = `bh_region_currency_${wanted.currency}` + (site.perAddress ? location.pathname : "");
-		if (!site.currency || regionSwitchedThisTab(key)) return;
+		if (!site.currency || regionSwitchedThisTab(key, site.perAddress)) return;
 		// Stores draw their switch late sometimes: a few tries, a second apart.
 		for (let attempt = 0; attempt < 5; attempt++) {
 			const done = await site.currency(wanted);
@@ -2516,6 +2545,29 @@ Copyright 2026, SentaiBrad
 		lookUpAndMark(card, name, source, (match) => markOnCover(card, cover, match));
 	}
 
+	// A game page's own game: marked on its cover picture like a card (frame,
+	// label, Steam button bottom-right), never on its title. `match` when the
+	// page has the Steam ID, else `name` is looked up. The filter never hides
+	// it (isFilterableCard).
+	function markGamePageCover(cover, name, source, match = null) {
+		if (!cover || cover.classList.contains("bh_already_processed")) return;
+		cover.classList.add("bh_game_page");
+		if (!match) {
+			markKeyShopCard(cover, cover, name, source);
+			return;
+		}
+		cover.classList.add("bh_already_processed", "bh_keyshop_card");
+		recordItem(name, source, match);
+		markOnCover(cover, cover, match);
+	}
+
+	// A game page's main cover picture: the one named like the page's title,
+	// outside any card link (cards for other games are links).
+	function gamePageCoverByTitle(title) {
+		const img = [...document.querySelectorAll("img[alt]")].find((image) => image.alt.trim() === title && !image.closest("a[href]"));
+		return img?.closest("picture")?.parentElement ?? img?.parentElement ?? null;
+	}
+
 	// Marks a card from a match (looked up, or the store's own Steam ID) with
 	// the frame, label and Steam button on its cover, as markKeyShopCard
 	// describes.
@@ -2678,7 +2730,8 @@ Copyright 2026, SentaiBrad
 			// ("HELLDIVERS 2 Steam Key (PC) GLOBAL" -> "HELLDIVERS 2"). Its CSS class
 			// names are generated and change between site updates, so nothing here
 			// depends on them: cards are found from the product link's title
-			// attribute, and the product page from its single <h1>.
+			// attribute, and the product page's game from its single <h1>, marked
+			// on the cover picture named like it.
 			// Eneba cards move and grow on hover, so marking never changes their
 			// size or position, and the Steam button is placed absolutely inside
 			// the card.
@@ -2695,18 +2748,6 @@ Copyright 2026, SentaiBrad
 					left: 0;
 					z-index: 7;
 					line-height: 0;
-				}
-				.bh_eneba_heading > .bh_steamlink {
-					display: inline-block;
-					margin-left: 0.4em;
-					vertical-align: middle;
-					line-height: 0;
-				}
-				.bh_basic_style .bh_eneba_heading.bh_owned,
-				.bh_basic_style .bh_eneba_heading.bh_wished,
-				.bh_basic_style .bh_eneba_heading.bh_ignored {
-					outline-offset: 3px;
-					border-radius: 4px;
 				}
 			`);
 
@@ -2744,17 +2785,11 @@ Copyright 2026, SentaiBrad
 						markMatch(card, match, (steamLink) => card.appendChild(steamLink));
 					});
 				}
-				// Product page heading
-				const heading = document.querySelector("h1:not(.bh_already_processed)");
-				if (heading) {
-					const name = enebaGameName(heading.textContent.trim());
-					if (name) {
-						heading.classList.add("bh_already_processed", "bh_eneba_heading");
-						lookUpAndMark(heading, name, "Eneba page heading, looked up on Steam", (match) => {
-							markMatch(heading, match, (link) => heading.appendChild(link));
-						});
-					}
-				}
+				// Product page: its cover picture (named like the title), matched
+				// by the title.
+				const title = document.querySelector("h1")?.textContent.trim() ?? "";
+				const name = title && enebaGameName(title);
+				if (name) markGamePageCover(gamePageCoverByTitle(title), name, "Eneba page title, looked up on Steam");
 			}
 
 			watchAllForChanges("body", processEneba, 1000);
@@ -2788,11 +2823,20 @@ Copyright 2026, SentaiBrad
 				.bh_basic_style .CarouselCard.bh_owned,
 				.bh_basic_style .CarouselCard.bh_wished,
 				.bh_basic_style .CarouselCard.bh_ignored,
-				.bh_basic_style .CarouselCard.bh_partial {
+				.bh_basic_style .CarouselCard.bh_partial,
+				.bh_basic_style .ProductHeader.container.bh_owned,
+				.bh_basic_style .ProductHeader.container.bh_wished,
+				.bh_basic_style .ProductHeader.container.bh_ignored,
+				.bh_basic_style .ProductHeader.container.bh_partial {
 					outline: none !important;
 				}
-				.ProductHeader.container .bh_steamlink {
-					position: static !important;
+				.ProductMediaCarousel__main > .bh_steamlink {
+					position: absolute !important;
+					left: auto !important;
+					right: 8px;
+					bottom: 8px;
+					z-index: 7 !important;
+					line-height: 0;
 				}
 			`);
 
@@ -2870,16 +2914,22 @@ Copyright 2026, SentaiBrad
 			// (deals and home page). Those can be taller than what shows, with
 			// their details hidden until hover, so a frame on the card hung below
 			// it; they get it on their cover box instead.
+			// A game page's header (title, media, price and buttons) is marked on
+			// its main media box only, like a card's cover, and never filtered.
 			function cardFrame(card) {
+				if (card.matches(".ProductHeader.container")) {
+					card.classList.add("bh_game_page");
+					return card.querySelector(".ProductMediaCarousel__main") ?? card;
+				}
 				return card.querySelector(".CarouselCard__coverContainer") ?? card;
 			}
 
 			// The Steam button goes bottom-right on the cover image, on every kind
-			// of card: .cover-container on bundle pages, and the
+			// of card: .cover-container on bundle pages, the
 			// .product-cover-container around the image on listing cards (grid,
-			// flash deals, carousels). Product page headers keep it inline.
+			// flash deals, carousels), and a game page's main media box.
 			function placeSteamLink(card, link) {
-				const cover = card.matches(".ProductHeader.container") ? null : card.querySelector(".cover-container") ?? card.querySelector(".product-cover-container");
+				const cover = card.matches(".ProductHeader.container") ? card.querySelector(".ProductMediaCarousel__main") : card.querySelector(".cover-container") ?? card.querySelector(".product-cover-container");
 				if (cover && getComputedStyle(cover).position === "static") cover.style.position = "relative";
 				(cover ?? card).append(link);
 			}
@@ -3003,20 +3053,12 @@ Copyright 2026, SentaiBrad
 			, 2000);
 		},
 		"gameboost.com": function() {
-			// Key listings and game pages: matched by name. No Steam IDs anywhere;
+			// Key listings and game pages (the game on its cover): matched by name. No Steam IDs anywhere;
 			// a card's cover picture is named with the game alone ("NBA 2K27"),
 			// so no key type or region needs cleaning. Cards are links to
 			// "/keys/<game>"; the store's own section links ("/keys/pc/steam")
 			// have no cover and are left alone.
 			document.body.classList.add("bh_basic_style");
-			GM_addStyle(`
-				.bh_gameboost_heading > .bh_steamlink {
-					display: inline-block;
-					margin-left: 0.4em;
-					vertical-align: middle;
-					line-height: 0;
-				}
-			`);
 			const sections = /^\/keys\/(pc|xbox|playstation|nintendo)(\/|$)/;
 			function processGameBoost() {
 				const cards = [...document.querySelectorAll('a[href*="/keys/"]')].filter((a) => !sections.test(new URL(a.href, location.href).pathname));
@@ -3028,15 +3070,10 @@ Copyright 2026, SentaiBrad
 					if (!img || !name || isNotAGame(name)) continue;
 					markKeyShopCard(card, img.parentElement, name, "GameBoost card cover name, looked up on Steam");
 				}
-				// A game page: its title heading, the Steam button after it.
-				const heading = document.querySelector("h1:not(.bh_already_processed)");
+				// A game page: its cover picture (named like the title).
+				const title = document.querySelector("h1")?.textContent.trim() ?? "";
 				const onGamePage = /^\/keys\/[^/]+-[^/]+$/.test(location.pathname) && !sections.test(location.pathname);
-				if (heading && onGamePage && heading.textContent.trim()) {
-					heading.classList.add("bh_already_processed", "bh_gameboost_heading");
-					lookUpAndMark(heading, heading.textContent.trim(), "GameBoost page heading, looked up on Steam", (match) => {
-						markMatch(heading, match, (link) => heading.appendChild(link));
-					});
-				}
+				if (onGamePage && title) markGamePageCover(gamePageCoverByTitle(title), title, "GameBoost page title, looked up on Steam");
 			}
 			watchAllForChanges("body", processGameBoost, 1000);
 		},
@@ -3245,21 +3282,11 @@ Copyright 2026, SentaiBrad
 				if (!suffix || /^(us|eu|uk|row|ww|global|na|latam|asia|ru|cis|tr|ar|br|in)$/i.test(suffix)) return {type: "app", id: Number(id)};
 				return {type: "app", id: Number(id), edition: true};
 			}
-			// Game page: the title heading is marked, the Steam button after it.
-			GM_addStyle(`
-				.bh_indiegala_heading > .bh_steamlink {
-					display: inline-block;
-					margin-left: 0.4em;
-					vertical-align: middle;
-					line-height: 0;
-				}
-			`);
+			// Game page: marked on its cover art (the side column's figure).
 			const gamePageMatch = indieGalaMatch(/^\/store\/game\/[^/]+\/([^/?#]+)/.exec(location.pathname)?.[1]);
-			const heading = document.querySelector(".store-product-header-flex h1");
-			if (gamePageMatch && heading && !heading.classList.contains("bh_already_processed")) {
-				heading.classList.add("bh_already_processed", "bh_indiegala_heading");
-				recordItem(heading.textContent.trim(), "Steam ID in the page address", gamePageMatch);
-				markMatch(heading, gamePageMatch, (link) => heading.appendChild(link));
+			if (gamePageMatch) {
+				const title = document.querySelector(".store-product-header-flex h1")?.textContent.trim() ?? "";
+				markGamePageCover(document.querySelector(".store-product-contents-aside-inner figure"), title, "Steam ID in the page address", gamePageMatch);
 			}
 			GM_addStyle(`
 				.main-list-results-item figcaption {
@@ -4462,9 +4489,33 @@ Copyright 2026, SentaiBrad
 			bh-pack-tag.wished  { color: var(--bh-color-wished); }
 			bh-pack-tag.ignored { color: var(--bh-color-ignored); }
 
-			.bh_steamlink svg {
-				width: var(--bh-steamlink-size);
-				height: var(--bh-steamlink-size);
+			/* The Steam button stays visible on any picture: a light edge and a
+			   shadow around Steam's dark icon. !important: shops style links and
+			   pictures broadly (sizes, borders, filters). */
+			.bh_steamlink {
+				display: inline-block;
+				box-sizing: content-box !important;
+				border: 1.5px solid rgba(255, 255, 255, 0.9) !important;
+				border-radius: 4px !important;
+				background: #171a21 !important;
+				box-shadow: 0 1px 4px rgba(0, 0, 0, 0.75) !important;
+				overflow: hidden;
+				line-height: 0;
+			}
+			.bh_steamlink:hover {
+				border-color: #fff !important;
+				box-shadow: 0 1px 6px rgba(0, 0, 0, 0.9) !important;
+			}
+			.bh_steamlink img {
+				display: block !important;
+				width: var(--bh-steamlink-size) !important;
+				height: var(--bh-steamlink-size) !important;
+				max-width: none !important;
+				margin: 0 !important;
+				padding: 0 !important;
+				border: 0 !important;
+				filter: none !important;
+				opacity: 1 !important;
 			}
 			/* Key shop cards (markKeyShopCard): marked on the cover, so no
 			   outline on the card; the Steam button bottom-right of the cover. */
