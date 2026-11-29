@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.82
+// @version         3.0.83
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://gg.deals/*
 // @match           *://isthereanydeal.com/*
@@ -53,6 +53,7 @@
 // @grant           GM_xmlhttpRequest
 // @grant           unsafeWindow
 // @connect         store.steampowered.com
+// @connect         ipapi.co
 // @icon            https://store.steampowered.com/favicon.ico
 // @license         GPL-3.0-only
 // @homepageURL     https://github.com/SentaiBrad/Bundle-Helper-Reborn-3.0
@@ -90,6 +91,19 @@ Copyright 2026, SentaiBrad
 	// damaged value falls back to the default instead of breaking anything.
 
 	const settingsKey = "bh_settings";
+	// For the "State" setting and stores' sales-tax prompts.
+	const usStates = [
+		["AL", "Alabama"], ["AK", "Alaska"], ["AZ", "Arizona"], ["AR", "Arkansas"], ["CA", "California"],
+		["CO", "Colorado"], ["CT", "Connecticut"], ["DE", "Delaware"], ["DC", "District of Columbia"], ["FL", "Florida"],
+		["GA", "Georgia"], ["HI", "Hawaii"], ["ID", "Idaho"], ["IL", "Illinois"], ["IN", "Indiana"],
+		["IA", "Iowa"], ["KS", "Kansas"], ["KY", "Kentucky"], ["LA", "Louisiana"], ["ME", "Maine"],
+		["MD", "Maryland"], ["MA", "Massachusetts"], ["MI", "Michigan"], ["MN", "Minnesota"], ["MS", "Mississippi"],
+		["MO", "Missouri"], ["MT", "Montana"], ["NE", "Nebraska"], ["NV", "Nevada"], ["NH", "New Hampshire"],
+		["NJ", "New Jersey"], ["NM", "New Mexico"], ["NY", "New York"], ["NC", "North Carolina"], ["ND", "North Dakota"],
+		["OH", "Ohio"], ["OK", "Oklahoma"], ["OR", "Oregon"], ["PA", "Pennsylvania"], ["RI", "Rhode Island"],
+		["SC", "South Carolina"], ["SD", "South Dakota"], ["TN", "Tennessee"], ["TX", "Texas"], ["UT", "Utah"],
+		["VT", "Vermont"], ["VA", "Virginia"], ["WA", "Washington"], ["WV", "West Virginia"], ["WI", "Wisconsin"], ["WY", "Wyoming"],
+	];
 	const settingDefinitions = [
 		{id: "panel_size", group: "Panel", label: "Size", type: "choice", default: "auto",
 			choices: [["auto", "Auto"], ["small", "Small"], ["normal", "Normal"], ["large", "Large"], ["4k", "4K"]]},
@@ -101,6 +115,20 @@ Copyright 2026, SentaiBrad
 			info: "Hides cards on store and bundle listings. Hide owned hides only fully owned cards (green); partly owned, wishlisted, ignored, not owned and unmatched cards stay. Wishlist only keeps wishlisted games and packs with a wishlisted game in them. On Fanatical, Eneba, GameSeal, AllKeyShop and Kinguin listings, cards from the next pages (up to 3) are added so the page stays full; their links work, the shop's buttons on them (add to cart) don't. On Humble's search and \"view all\" lists, its own Load More button is pressed instead (up to 3 times)."},
 		{id: "filter_count", group: "Filter", label: "Show how many are hidden", type: "switch", default: true,
 			info: "Shows \"12 hidden\" in the panel and its bar while a filter is on, so a short page doesn't look broken."},
+		// Region, currency and state (see "Region, currency and state" below).
+		{id: "region_auto", group: "Region and currency", label: "Pick my region and currency on stores", type: "switch", default: true,
+			info: "Stores that show another currency or region (AllKeyShop, GameSeal, Gamivo) are switched to yours once per tab, the way their own switch would."},
+		{id: "region_country", group: "Region and currency", label: "Country", type: "choice", default: "auto",
+			choices: [["auto", "From Steam"], ["US", "United States"]],
+			info: "From Steam: your Steam account's country, checked every 30 days. United States when Steam can't tell."},
+		{id: "region_currency", group: "Region and currency", label: "Currency", type: "select", default: "auto",
+			choices: [["auto", "From Steam"], ["USD", "USD"], ["EUR", "EUR"], ["GBP", "GBP"], ["CAD", "CAD"], ["AUD", "AUD"]],
+			info: "From Steam: your Steam account's currency, checked every 30 days. USD when Steam can't tell."},
+		{id: "region_state", group: "Region and currency", label: "State", type: "select", default: "auto",
+			choices: [["auto", "From my IP"], ...usStates],
+			info: "For stores that ask your US state to work out sales tax. From my IP: only when the IP lookup below is on. A state picked here always wins."},
+		{id: "region_ip_lookup", group: "Region and currency", label: "Look up my state from my IP", type: "switch", default: false,
+			info: "Asks ipapi.co over HTTPS, without cookies, at most once every 30 days. ipapi.co sees your IP address; only the state is kept, never the IP. Off: nothing is sent."},
 		{id: "background_tabs", group: "Links", label: "Steam links open in a background tab", type: "switch", default: true},
 		{id: "steam_requests", group: "Steam", label: "Requests at once", type: "choice", default: "4",
 			choices: [["1", "1"], ["4", "4"], ["8", "8"]],
@@ -1694,7 +1722,7 @@ Copyright 2026, SentaiBrad
 	const pageFillSites = {
 		"allkeyshop.com": {
 			grid: (doc) => doc.querySelector(".grid.grid-view"),
-			cell: (el) => Boolean(el.querySelector('a.absolute[href*="/blog/buy-"]')),
+			cell: (el) => Boolean(el.querySelector('a.absolute[href*="/blog/"][href*="/buy-"]')),
 			param: "pagenum",
 			first: 1,
 			lastPage: () => Math.max(0, ...[...document.querySelectorAll("nav button, [class*='pagination' i] button")].map((b) => Number(b.textContent.trim()) || 0)),
@@ -1938,6 +1966,179 @@ Copyright 2026, SentaiBrad
 			frame.src = url;
 			document.body.append(frame);
 		});
+	}
+
+	//////////////////////////////////////////////////
+	// Region, currency and state
+	//
+	// Stores that show another currency or region are switched to the user's,
+	// once per tab, the way their own switch would ("Region and currency" in
+	// Settings). A choice made in Settings always wins; "From Steam" reads the
+	// Steam account's country and currency, every 30 days, from Steam pages
+	// the script already talks to. The state comes from Settings, or from an
+	// IP lookup (ipapi.co) only when that switch is on. Only the codes are
+	// saved ("US", "USD", "CA"), never the account or the IP, and the state
+	// never goes in a debug report. A store takes part with an entry in
+	// regionSites: currency(wanted) switches it and says what it did, returns
+	// "" when nothing needs doing, or null while the store's switch isn't on
+	// the page yet.
+
+	const regionKey = "bh_region";
+	const regionMaxAge = 30 * 86400;
+	const regionDefaults = {country: "US", currency: "USD"};
+
+	function savedRegion() {
+		const saved = GM_getValue(regionKey, {});
+		return saved && typeof saved === "object" ? saved : {};
+	}
+
+	function wantedRegion() {
+		const saved = savedRegion();
+		const pick = (id, fromSaved, fallback) => getSetting(id) !== "auto" ? getSetting(id) : fromSaved || fallback;
+		return {
+			country: pick("region_country", saved.country, regionDefaults.country),
+			currency: pick("region_currency", saved.currency, regionDefaults.currency),
+			state: pick("region_state", getSetting("region_ip_lookup") && saved.country === "US" ? saved.state : "", ""),
+		};
+	}
+
+	// The Steam account's country (in a store page's user info) and currency
+	// (in a game's price), when "From Steam" is used and the saved ones are old.
+	async function refreshRegionFromSteam() {
+		const usesSteam = getSetting("region_country") === "auto" || getSetting("region_currency") === "auto";
+		if (!usesSteam || getUnixTimestamp() - (savedRegion().steamTime ?? 0) < regionMaxAge) return;
+		const page = await steamGet("https://store.steampowered.com/digitalgiftcards/", "text");
+		const country = /country_code(?:&quot;|")\s*:\s*(?:&quot;|")([A-Z]{2})/.exec(page?.responseText ?? "")?.[1];
+		const prices = await steamGet("https://store.steampowered.com/api/appdetails?appids=220&filters=price_overview", "json");
+		let json = prices?.response;
+		if (typeof json === "string" || !json) {
+			try { json = JSON.parse(prices?.responseText ?? ""); } catch { json = null; }
+		}
+		const currency = json?.["220"]?.data?.price_overview?.currency;
+		if (!country && !currency) return;
+		GM_setValue(regionKey, {...savedRegion(), country: country ?? savedRegion().country, currency: currency ?? savedRegion().currency, steamTime: getUnixTimestamp()});
+		debugLog.add("region", `from Steam: ${country ?? "no country"}, ${currency ?? "no currency"}`);
+	}
+
+	// The US state from the IP address: only when the user switched it on.
+	// No cookies go with the request; only the state is kept.
+	function refreshStateFromIp() {
+		if (!getSetting("region_ip_lookup") || getUnixTimestamp() - (savedRegion().ipTime ?? 0) < regionMaxAge) return Promise.resolve();
+		return new Promise((resolve) => {
+			GM_xmlhttpRequest({
+				method: "GET",
+				url: "https://ipapi.co/json/",
+				anonymous: true,
+				responseType: "json",
+				timeout: steamRequestTimeoutMs,
+				onload: guard("region: IP lookup", (response) => {
+					let json = response.response;
+					if (typeof json === "string" || !json) {
+						try { json = JSON.parse(response.responseText); } catch { json = null; }
+					}
+					const state = json?.country_code === "US" && /^[A-Z]{2}$/.test(json.region_code ?? "") ? json.region_code : "";
+					GM_setValue(regionKey, {...savedRegion(), state, ipTime: getUnixTimestamp()});
+					debugLog.add("region", state ? "state looked up from the IP" : "IP lookup gave no US state");
+					resolve();
+				}),
+				onerror: () => resolve(),
+				ontimeout: () => resolve(),
+			});
+		});
+	}
+
+	// A store's own setting is changed at most once per tab for each wanted
+	// value, so a store that won't keep it can't make the page reload over
+	// and over.
+	function regionSwitchedThisTab(key) {
+		try {
+			return Boolean(sessionStorage.getItem(key));
+		} catch {
+			return true;   // no tab storage: never switch, so it can't loop
+		}
+	}
+
+	function noteRegionSwitched(key) {
+		try { sessionStorage.setItem(key, "1"); } catch { /* checked above */ }
+	}
+
+	const regionSites = {
+		// Each currency has its own address (/blog/en-us/… for USD); the
+		// current one's link in the currency menu is "#". Any link to another
+		// currency's address shows that currency again, so this runs once per
+		// address rather than once per tab.
+		"allkeyshop.com": {
+			perAddress: true,
+			currency({currency}) {
+				const link = document.querySelector(`a[data-currency="${currency.toLowerCase()}"]`);
+				if (!link) return null;
+				const href = link.getAttribute("href");
+				if (!href || href === "#") return "";
+				location.assign(link.href);
+				return `currency ${currency} (its own address)`;
+			},
+		},
+		// The header shows the current currency. The locator form (country and
+		// currency radio buttons, labels like "$ | USD" and "United States") only
+		// loads when the header's button is opened. It's read from the same
+		// address the shop uses (never put in the page), and its fields, the
+		// shop's tokens included, are sent where its "Accept" button sends them.
+		"gameseal.com": {
+			async currency({country, currency}) {
+				const shown = document.querySelector(".header-locator-widget-currency")?.textContent.trim();
+				if (!shown) return null;
+				if (shown === currency) return "";
+				const response = await fetch("/gs/locator/configurator", {credentials: "same-origin"});
+				if (!response.ok) return null;
+				const doc = new DOMParser().parseFromString(await response.text(), "text/html");
+				const form = doc.querySelector('form[action="/gs/locator/configure"]');
+				if (!form) return null;
+				const label = (input) => (input.closest("label")?.textContent ?? input.parentElement?.textContent ?? "").replace(/\s+/g, " ").trim();
+				const find = (name, test) => [...form.querySelectorAll(`input[name="${name}"]`)].find((input) => test(label(input)));
+				const currencyInput = find("currencyId", (text) => text.endsWith(`| ${currency}`));
+				if (!currencyInput) return "";
+				const countryName = new Intl.DisplayNames(["en"], {type: "region"}).of(country);
+				const countryInput = find("contextCountryId", (text) => text === countryName);
+				if (countryInput) countryInput.checked = true;
+				currencyInput.checked = true;
+				const sent = await fetch(form.getAttribute("action"), {method: "POST", body: new FormData(form), credentials: "same-origin"});
+				if (!sent.ok) return "";
+				location.reload();
+				return `currency ${currency}` + (countryInput ? `, country ${country}` : "");
+			},
+		},
+		// The currency is in a cookie (gamCurrency), read by the server: set it
+		// and reload. Checked by hand in a browser Gamivo's Cloudflare check lets
+		// through (EUR and back to USD).
+		"gamivo.com": {
+			currency({currency}) {
+				if (new RegExp(`(^|; )gamCurrency=${currency}(;|$)`).test(document.cookie)) return "";
+				document.cookie = `gamCurrency=${currency}; path=/; domain=.gamivo.com; max-age=${365 * 86400}; secure; samesite=lax`;
+				location.reload();
+				return `currency ${currency} (cookie)`;
+			},
+		},
+	};
+
+	async function applyRegion() {
+		const site = regionSites[siteHostname()];
+		if (!site || !getSetting("region_auto")) return;
+		await refreshRegionFromSteam();
+		await refreshStateFromIp();
+		const wanted = wantedRegion();
+		const key = `bh_region_currency_${wanted.currency}` + (site.perAddress ? location.pathname : "");
+		if (!site.currency || regionSwitchedThisTab(key)) return;
+		// Stores draw their switch late sometimes: a few tries, a second apart.
+		for (let attempt = 0; attempt < 5; attempt++) {
+			const done = await site.currency(wanted);
+			if (done === "") return;
+			if (done) {
+				noteRegionSwitched(key);
+				debugLog.add("region", `switched ${done}`);
+				return;
+			}
+			await new Promise((resolve) => setTimeout(resolve, 1000));
+		}
 	}
 
 	// After fresh Steam data, every item already handled on the page is marked
@@ -2271,8 +2472,10 @@ Copyright 2026, SentaiBrad
 				while (aksPlatform.test(name)) name = name.replace(aksPlatform, "").trim();
 				return isNotAGame(name) ? "" : name;
 			}
+			// Card links start with the currency's part of the address on the
+			// other currencies' pages ("/blog/en-us/buy-…" for USD).
 			function processAllKeyShop() {
-				const overlays = document.querySelectorAll('a.absolute[href*="/blog/buy-"]');
+				const overlays = document.querySelectorAll('a.absolute[href*="/blog/"][href*="/buy-"]');
 				noteRule("AllKeyShop cards (card link over a catalogue cover)", overlays.length);
 				for (const overlay of overlays) {
 					const card = overlay.parentElement;
@@ -3270,6 +3473,7 @@ Copyright 2026, SentaiBrad
 		.choices { display: flex; border: 1px solid #4b5a6b; border-radius: 0.2em; overflow: hidden; flex: none; }
 		.choices button { padding: 0 0.5em; font-size: 0.92em; }
 		.choices button[aria-pressed="true"] { background: #2a475e; color: #fff; }
+		.select { flex: none; max-width: 11em; padding: 0 0.3em; font: inherit; font-size: 0.92em; color: rgb(198, 212, 223); background: rgb(23, 29, 37); border: 1px solid #4b5a6b; border-radius: 0.2em; }
 		.info { display: inline-flex; align-items: center; justify-content: center; width: 1.15em; height: 1.15em; margin-left: 0.4em; border: 1px solid currentColor; border-radius: 50%; font-size: 0.75em; font-style: italic; color: #8f98a0; cursor: help; vertical-align: middle; }
 		input { box-sizing: border-box; width: 100%; margin-top: 0.3em; padding: 0.15em 0.3em; font: 0.92em monospace; color: rgb(198, 212, 223); background: rgb(23, 29, 37); border: 1px solid #4b5a6b; }
 		.note { color: #8ea2b8; font-size: 0.92em; }
@@ -3501,6 +3705,20 @@ Copyright 2026, SentaiBrad
 				control.title = definition.label;
 				control.addEventListener("click", guard(`panel setting ${definition.id}`, () => setSetting(definition.id, !getSetting(definition.id))));
 				row.append(control);
+			} else if (definition.type === "select") {
+				// A long list (the states): a drop-down instead of a row of buttons.
+				const control = document.createElement("select");
+				control.className = "select";
+				control.dataset.setting = definition.id;
+				control.title = definition.label;
+				for (const [value, text] of definition.choices) {
+					const option = document.createElement("option");
+					option.value = value;
+					option.textContent = text;
+					control.append(option);
+				}
+				control.addEventListener("change", guard(`panel setting ${definition.id}`, () => setSetting(definition.id, control.value)));
+				row.append(control);
 			} else {
 				const choices = document.createElement("span");
 				choices.className = "choices";
@@ -3595,6 +3813,7 @@ Copyright 2026, SentaiBrad
 		for (const control of container.querySelectorAll("[data-setting]")) {
 			const value = getSetting(control.dataset.setting);
 			if (control.classList.contains("switch")) control.setAttribute("aria-checked", String(value));
+			else if (control.tagName === "SELECT") control.value = value;
 			else control.setAttribute("aria-pressed", String(control.dataset.value === value));
 		}
 		const key = steamApi.getKey();
@@ -3756,7 +3975,11 @@ Copyright 2026, SentaiBrad
 			value("Page language", document.documentElement.lang || "not set");
 
 			section("Settings");
-			for (const definition of settingDefinitions) value(definition.label, getSetting(definition.id));
+			// The state is where the user lives: reports only say whether one is set.
+			for (const definition of settingDefinitions) {
+				const setting = getSetting(definition.id);
+				value(definition.label, definition.id === "region_state" && setting !== "auto" ? "set (not shown)" : setting);
+			}
 			value("Panel scale", panelScale());
 
 			section("Steam data");
@@ -4128,6 +4351,7 @@ Copyright 2026, SentaiBrad
 			guard("start-up: panel", addBundleHelperUI)();
 			if (!thePanel?.host.isConnected) guard("start-up: notice", showFallbackNotice)();
 			guard("start-up: site", processSite)();
+			guard("start-up: region", () => applyRegion().catch(logFailure("region")))();
 		};
 		if (document.readyState === "loading") {
 			document.addEventListener("DOMContentLoaded", startPage, {once: true});

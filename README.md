@@ -63,17 +63,19 @@ A small panel in the bottom corner shows when your Steam data was last fetched, 
 - **refresh:** fetch your Steam data again.
 - **Retry misses:** forget titles that weren't found and look them up again.
 - **[−]:** minimize the panel to a small bar; click the bar or its ^ button to open it again.
-- **Settings (gear):** panel size and corner, labels on cards, a filter for listing cards (all, hide owned, or wishlist only, with an optional "N hidden" count), Steam links in a background tab, how many Steam requests run at once (1, 4 or 8), whether to mark games on gg.deals and IsThereAnyDeal (both off by default), the optional Steam Web API key, and buttons to refresh or clear saved data.
+- **Settings (gear):** panel size and corner, labels on cards, a filter for listing cards (all, hide owned, or wishlist only, with an optional "N hidden" count), your region, currency and US state for stores (from Steam by default; the state from Settings, or from an optional IP lookup), Steam links in a background tab, how many Steam requests run at once (1, 4 or 8), whether to mark games on gg.deals and IsThereAnyDeal (both off by default), the optional Steam Web API key, and buttons to refresh or clear saved data.
 - **Debug (bug):** what the script did on this page: an overview, every item it looked at and the result, and its log. **Copy all** copies the report for a bug report. **Report a problem** copies it too and opens a new GitHub issue with the report filled in; it reaches GitHub only through that page, which you open, and is posted only if you submit it. The report never includes anything that identifies you.
 - **Something went wrong:** if the script hits an error, the panel says so in red, with links to the details and to Report a problem, and the minimized bar shows a count. The site itself keeps working.
 
 ## Privacy
 
-Everything stays in your browser, in your userscript manager's storage. Nothing is sent to anyone else.
+Everything stays in your browser, in your userscript manager's storage. Nothing is sent to anyone else, except the one optional IP lookup below, which is off unless you switch it on.
 
 - **Steam library:** your owned, wishlisted and ignored lists are read from `store.steampowered.com` while you're signed in, and saved for up to 24 hours. If you're signed out, the saved lists are kept and the panel asks you to sign in.
 - **Title lookups:** game titles are searched on Steam's store search, and Steam's public app and package details are read to find packages and to check IDs a store gives. Results are saved: found titles for 30 days, not-found titles for 1 day.
 - **Fanatical:** the script reads the product data Fanatical's own pages load. It requests data from Fanatical itself only when it needs the games inside a product, or when the page loaded its data before the script started. Results are saved for 30 days (a pack with a game that wasn't found, for 1 day).
+- **Region and currency:** "From Steam" reads your Steam account's country and its currency from `store.steampowered.com` every 30 days; only the two codes are saved ("US", "USD"). Stores are switched with their own settings (a page address, a form, a cookie), the same as using their switch yourself.
+- **State (optional IP lookup):** only if you switch on "Look up my state from my IP", the script asks `ipapi.co` over HTTPS, without cookies, at most once every 30 days. ipapi.co sees your IP address, as any website does; only the state is saved, never the IP. A state you pick in Settings needs no lookup. Debug reports only say whether a state is set.
 - **No API key is needed.** If you enter an optional Steam Web API key, it's stored only in your userscript manager and never logged or shown in the debug report.
 
 ## Contributing

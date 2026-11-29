@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.0.83
+
+- **New: your region and currency on stores.** Settings has a new group, "Region and currency". Stores that show another currency are switched to yours once per tab, the way their own switch would: AllKeyShop (its USD pages), GameSeal (its country and currency form) and Gamivo (its currency cookie). On by default ("Pick my region and currency on stores").
+  - **Country** and **Currency**: "From Steam" (the default) reads your Steam account's country and currency every 30 days, from Steam pages the script already uses. United States and USD when Steam can't tell. A choice made here always wins.
+  - **State**: for stores that ask your US state to work out sales tax. Pick it here, or switch on **"Look up my state from my IP"** (off by default): it asks ipapi.co over HTTPS, without cookies, at most once every 30 days, and keeps only the state, never the IP. Nothing is sent while it's off. Debug reports only say whether a state is set.
+  - Only the codes are saved ("US", "USD", a state), never your Steam account or IP.
+- **AllKeyShop's USD pages are marked.** Its card links carry the currency's part of the address there ("/blog/en-us/…"), which the script didn't recognise.
+
 ## 3.0.82
 
 - **DailyIndieGame dropped.** The script no longer runs there; its handler and address are removed.
