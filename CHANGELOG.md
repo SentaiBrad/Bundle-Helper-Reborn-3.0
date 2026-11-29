@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.86
+
+- **New site: GameBoost** (gameboost.com). Its key listings get the frame, label and Steam button on each card's cover, like the other key shops, and a game page's title is marked with the Steam button after it. No Steam IDs on its pages, so games are matched by name (each card's cover names the game alone). The filter works there; filling a filtered page from the next pages doesn't (GameBoost refuses frames and draws its cards in the browser).
+
 ## 3.0.85
 
 - **More names found on Steam, on every site matched by name.** From misses on Fanatical, Humble and Kinguin:

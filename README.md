@@ -46,7 +46,7 @@ Updates are picked up automatically from this repository.
 | Green Man Gaming Bundles | Game title, looked up on Steam | Not working: the bundles moved to `greenmangaming.com/bundles`, where the script doesn't run yet |
 | AllKeyShop | Game title, looked up on Steam | Working on the catalogue; game pages not yet checked |
 | gg.deals, IsThereAnyDeal | Game title, looked up on Steam | Off by default, since both mark your library themselves; switch each on in Settings ("Sites with their own library marking"). Working on deal lists; game pages not yet checked |
-| Kinguin, Gamivo, Difmark, GameSeal | Game title, looked up on Steam (keys for any launcher or console, checked against your Steam library) | Working on home pages and store listings; product pages not yet checked |
+| Kinguin, Gamivo, Difmark, GameSeal, GameBoost | Game title, looked up on Steam (keys for any launcher or console, checked against your Steam library) | Working on home pages and store listings; product pages not yet checked |
 | Digiphile | Digiphile's own data, which includes Steam IDs | Working on collection pages |
 | itch.io | Game title, looked up on Steam | Working on browse, sale and creator pages (`name.itch.io`) |
 | IndieGala | Steam IDs on the page | Working on store tiles, game pages and bundle pages |

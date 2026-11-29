@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.85
+// @version         3.0.86
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://gg.deals/*
 // @match           *://isthereanydeal.com/*
@@ -25,6 +25,8 @@
 // @match           *://www.steamground.com/*
 // @match           *://hrkgame.com/*
 // @match           *://www.hrkgame.com/*
+// @match           *://gameboost.com/*
+// @match           *://www.gameboost.com/*
 // @match           *://gameseal.com/*
 // @match           *://www.gameseal.com/*
 // @match           *://greenmangamingbundles.com/*
@@ -2966,6 +2968,44 @@ Copyright 2026, SentaiBrad
 			watchAllForChanges("body", () =>
 				markBySteamHref("body", "[class*='tile'], [class*='card'], article, li")
 			, 2000);
+		},
+		"gameboost.com": function() {
+			// Key listings and game pages: matched by name. No Steam IDs anywhere;
+			// a card's cover picture is named with the game alone ("NBA 2K27"),
+			// so no key type or region needs cleaning. Cards are links to
+			// "/keys/<game>"; the store's own section links ("/keys/pc/steam")
+			// have no cover and are left alone.
+			document.body.classList.add("bh_basic_style");
+			GM_addStyle(`
+				.bh_gameboost_heading > .bh_steamlink {
+					display: inline-block;
+					margin-left: 0.4em;
+					vertical-align: middle;
+					line-height: 0;
+				}
+			`);
+			const sections = /^\/keys\/(pc|xbox|playstation|nintendo)(\/|$)/;
+			function processGameBoost() {
+				const cards = [...document.querySelectorAll('a[href*="/keys/"]')].filter((a) => !sections.test(new URL(a.href, location.href).pathname));
+				noteRule("GameBoost key cards (links to /keys/<game> with a cover)", cards.length);
+				for (const card of cards) {
+					if (card.classList.contains("bh_already_processed")) continue;
+					const img = [...card.querySelectorAll("img[alt]")].find((image) => image.alt.trim());
+					const name = img?.alt.trim() ?? "";
+					if (!img || !name || isNotAGame(name)) continue;
+					markKeyShopCard(card, img.parentElement, name, "GameBoost card cover name, looked up on Steam");
+				}
+				// A game page: its title heading, the Steam button after it.
+				const heading = document.querySelector("h1:not(.bh_already_processed)");
+				const onGamePage = /^\/keys\/[^/]+-[^/]+$/.test(location.pathname) && !sections.test(location.pathname);
+				if (heading && onGamePage && heading.textContent.trim()) {
+					heading.classList.add("bh_already_processed", "bh_gameboost_heading");
+					lookUpAndMark(heading, heading.textContent.trim(), "GameBoost page heading, looked up on Steam", (match) => {
+						markMatch(heading, match, (link) => heading.appendChild(link));
+					});
+				}
+			}
+			watchAllForChanges("body", processGameBoost, 1000);
 		},
 		"gameseal.com": function() {
 			// Listings and the home page's sliders: product cards matched by name,
