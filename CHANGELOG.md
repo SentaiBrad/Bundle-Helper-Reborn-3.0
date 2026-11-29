@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.89
+
+- **AStats dropped.** The site (astats.astats.nl) no longer answers; its handler and address are removed.
+
 ## 3.0.88
 
 - **Game pages are marked like cards.** On IndieGala, Eneba, GameBoost and Fanatical, a game's own page no longer outlines its title (or, on Fanatical, the whole header with the price and buttons). The frame, label and Steam button now go on the game's cover picture or main media, the same look as on every card. The filter never hides a game page's own game.

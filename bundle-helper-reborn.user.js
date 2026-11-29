@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.88
+// @version         3.0.89
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://gg.deals/*
 // @match           *://isthereanydeal.com/*
@@ -12,7 +12,6 @@
 // @match           *://www.sgtools.info/*
 // @match           *://steamgifts.com/*
 // @match           *://www.steamgifts.com/*
-// @match           *://astats.astats.nl/*
 // @match           *://www.fanatical.com/*
 // @match           *://fanatical.com/*
 // @match           *://www.indiegala.com/*
@@ -2637,30 +2636,6 @@ Copyright 2026, SentaiBrad
 				}
 			}
 			watchAllForChanges("body", processAllKeyShop, 1000);
-		},
-		"astats.astats.nl": function() {
-			// Game lists and tables: Steam logo and teaser images in rows.
-			document.body.classList.add("bh_basic_style");
-			GM_addStyle(`
-				.bh_basic_style table.tablesorter tbody tr.bh_owned,
-				.bh_basic_style table.tablesorter tbody tr.bh_wished,
-				.bh_basic_style table.tablesorter tbody tr.bh_ignored {
-					background: var(--bh-color) linear-gradient(135deg, rgba(0, 0, 0, 0.70) 10%, rgba(0, 0, 0, 0) 100%) !important;
-					color: var(--bh-fgcolor) !important;
-				}
-			`);
-			markElements({
-				rootSelector: "body",
-				itemSelector: "td > a > img[alt='Logo']",
-				itemStringExtractor: (img) => img.src,
-				closestSelector: "tr",
-			});
-			markElements({
-				rootSelector: "body",
-				itemSelector: "td > a > img.teaser[data-src]",
-				itemStringExtractor: (img) => img.dataset.src,
-				closestSelector: "td",
-			});
 		},
 		"digiphile.co": function() {
 			// Collection pages: Steam IDs from Digiphile's own page data, where each
