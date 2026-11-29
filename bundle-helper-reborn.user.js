@@ -55,7 +55,7 @@
 // @grant           GM_xmlhttpRequest
 // @grant           unsafeWindow
 // @connect         store.steampowered.com
-// @connect         ipapi.co
+// @connect         get.geojs.io
 // @icon            https://store.steampowered.com/favicon.ico
 // @license         GPL-3.0-only
 // @homepageURL     https://github.com/SentaiBrad/Bundle-Helper-Reborn-3.0
@@ -130,7 +130,7 @@ Copyright 2026, SentaiBrad
 			choices: [["auto", "From my IP"], ...usStates],
 			info: "For stores that ask your US state to work out sales tax. From my IP: only when the IP lookup below is on. A state picked here always wins."},
 		{id: "region_ip_lookup", group: "Region and currency", label: "Look up my state from my IP", type: "switch", default: false,
-			info: "Asks ipapi.co over HTTPS, without cookies, at most once every 30 days. ipapi.co sees your IP address; only the state is kept, never the IP. Off: nothing is sent."},
+			info: "Asks GeoJS (get.geojs.io) over HTTPS, without cookies, at most once every 30 days. GeoJS sees your IP address; only the state is kept, never the IP. Off: nothing is sent."},
 		{id: "background_tabs", group: "Links", label: "Steam links open in a background tab", type: "switch", default: true},
 		{id: "steam_requests", group: "Steam", label: "Requests at once", type: "choice", default: "4",
 			choices: [["1", "1"], ["4", "4"], ["8", "8"]],
@@ -181,6 +181,10 @@ Copyright 2026, SentaiBrad
 			// saved and fetch the Steam data again.
 			clearSavedLookups();
 			refreshSteamData().catch(steamRefreshFailed);
+		}
+		if (id === "region_ip_lookup" && value) {
+			// Switched on: look the state up on the next page, whatever was saved.
+			GM_setValue(regionKey, {...savedRegion(), ipTime: 0});
 		}
 		if (definition.site && definition.site === siteHostname()) {
 			location.reload();
@@ -2030,7 +2034,7 @@ Copyright 2026, SentaiBrad
 	// Settings). A choice made in Settings always wins; "From Steam" reads the
 	// Steam account's country and currency, every 30 days, from Steam pages
 	// the script already talks to. The state comes from Settings, or from an
-	// IP lookup (ipapi.co) only when that switch is on. Only the codes are
+	// IP lookup (GeoJS) only when that switch is on. Only the codes are
 	// saved ("US", "USD", "CA"), never the account or the IP, and the state
 	// never goes in a debug report. A store takes part with an entry in
 	// regionSites: currency(wanted) switches it and says what it did, returns
@@ -2075,7 +2079,9 @@ Copyright 2026, SentaiBrad
 	}
 
 	// The US state from the IP address: only when the user switched it on.
-	// No cookies go with the request; only the state is kept.
+	// GeoJS (open source, no account) answers with the state's name
+	// ("Oregon"), turned into its code here. No cookies go with the request;
+	// only the state is kept.
 	function refreshStateFromIp() {
 		if (!getSetting("region_ip_lookup") || getUnixTimestamp() - (savedRegion().ipTime ?? 0) < regionMaxAge) return Promise.resolve();
 		// A failed lookup isn't saved (it's tried again on a later page), but
@@ -2089,7 +2095,7 @@ Copyright 2026, SentaiBrad
 		return new Promise((resolve) => {
 			GM_xmlhttpRequest({
 				method: "GET",
-				url: "https://ipapi.co/json/",
+				url: "https://get.geojs.io/v1/ip/geo.json",
 				anonymous: true,
 				responseType: "json",
 				timeout: steamRequestTimeoutMs,
@@ -2104,7 +2110,7 @@ Copyright 2026, SentaiBrad
 						resolve();
 						return;
 					}
-					const state = json.country_code === "US" && /^[A-Z]{2}$/.test(json.region_code ?? "") ? json.region_code : "";
+					const state = json.country_code === "US" ? usStates.find(([, stateName]) => stateName === json.region)?.[0] ?? "" : "";
 					GM_setValue(regionKey, {...savedRegion(), state, ipTime: getUnixTimestamp()});
 					debugLog.add("region", state ? "state looked up from the IP" : "IP lookup: not in the US, no state");
 					resolve();
