@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.0.87
+
+Found by running the script's matching on about 3,200 real titles from Kinguin, GameSeal and Eneba against a real Steam library of 7,678 games, and checking every miss that had a similar owned name:
+
+- **Names with the same words in another order, or with an extra "A" or "The", or numbers as words, are matched**: "Kingdom Hearts 1.5 + 2.5 HD ReMIX" is Steam's "KINGDOM HEARTS -HD 1.5+2.5 ReMIX-", "Total War Saga: TROY" is "A Total War Saga: TROY", "Grand Theft Auto IV Complete Edition" is "…: The Complete Edition", "The Walking Dead Season 2" is "…: Season Two". This step runs after every stricter one and needs exactly one result; it made no wrong match on the 3,200 titles.
+- **Two names for one game** ("Resident Evil Village / Resident Evil 8") are tried one at a time.
+- **Keys for other launchers on Eneba are looked up again**: "PC/XBOX LIVE", "Xbox One", "Xbox Series X|S", "Windows Store" and "Official website" keys, and a plain "Key" after the platform in brackets ("Grand Theft Auto V (Xbox One & Xbox Series X|S) Key"), were thrown out as not games.
+- **Games with "Mystery" or "Random" in their name are no longer taken for mystery keys** ("Moon Mystery", "Lost In Random", "Trine 4: … Melody of Mystery"). Mystery products are recognized by their shape: a quantity ("3 x …"), a tier ("Deluxe Mystery"), "… or Mystery", or "Mystery Key/Box/Bundle".
+
 ## 3.0.86
 
 - **New site: GameBoost** (gameboost.com). Its key listings get the frame, label and Steam button on each card's cover, like the other key shops, and a game page's title is marked with the Steam button after it. No Steam IDs on its pages, so games are matched by name (each card's cover names the game alone). The filter works there; filling a filtered page from the next pages doesn't (GameBoost refuses frames and draws its cards in the browser).

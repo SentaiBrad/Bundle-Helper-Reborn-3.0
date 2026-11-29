@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.86
+// @version         3.0.87
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://gg.deals/*
 // @match           *://isthereanydeal.com/*
@@ -844,6 +844,19 @@ Copyright 2026, SentaiBrad
 		return normalized.replace(editionSuffix, "").trim();
 	}
 
+	// The same words in any order, without "a", "an" and "the", with numbers
+	// as digits: "Kingdom Hearts 1.5 + 2.5 HD ReMIX" is Steam's "KINGDOM
+	// HEARTS -HD 1.5+2.5 ReMIX-", "Total War Saga: TROY" is "A Total War Saga:
+	// TROY", "The Walking Dead Season 2" is "The Walking Dead: Season Two".
+	const numberWords = {
+		one: "1", two: "2", three: "3", four: "4", five: "5", six: "6",
+		seven: "7", eight: "8", nine: "9", ten: "10", eleven: "11", twelve: "12",
+	};
+	function wordSetKey(title) {
+		const words = romanToDigits(normalizeTitle(removeBrackets(spellGreek(title)))).replace(/\s+edition$/, "").split(" ");
+		return words.map((word) => numberWords[word] ?? word).filter((word) => word && !["a", "an", "the"].includes(word)).sort().join(" ");
+	}
+
 	// Each attempt turns a raw title into a comparison key. Attempts run in
 	// order and only the first one that finds exactly one Steam result wins.
 	// Leaving out only a final "edition" comes before leaving out every edition
@@ -856,6 +869,7 @@ Copyright 2026, SentaiBrad
 		(t) => normalizeTitle(removeBrackets(spellGreek(t))),
 		(t) => romanToDigits(normalizeTitle(removeBrackets(spellGreek(t)))),
 		(t) => romanToDigits(normalizeTitle(removeBrackets(spellGreek(t)))).replace(/\s+edition$/, ""),
+		wordSetKey,
 		(t) => removeEdition(romanToDigits(normalizeTitle(removeBrackets(spellGreek(t))))),
 	];
 
@@ -1204,6 +1218,13 @@ Copyright 2026, SentaiBrad
 		if (withoutYear !== name.trim()) {
 			const found = await resolveTitle(withoutYear);
 			if (found) return found;
+		}
+		// Two names for one game: "Resident Evil Village / Resident Evil 8".
+		if (/\s\/\s/.test(name)) {
+			for (const alternative of name.split(/\s+\/\s+/).map((part) => part.trim()).filter(Boolean)) {
+				const found = await resolveTitle(alternative);
+				if (found) return found;
+			}
 		}
 		// Likewise "Remake": a store's "Dead Space Remake" is Steam's "Dead Space".
 		const withoutRemake = name.replace(/\s*[(-]?\s*remake\)?\s*$/i, "").trim();
@@ -2411,9 +2432,13 @@ Copyright 2026, SentaiBrad
 
 	const keyShopKeyType = new RegExp("[\\s-]+(pc[\\s-]+)?(" + [
 		"steam", "gog(\\.com)?", "epic games", "ea app", "origin", "ubisoft connect", "uplay",
-		"rockstar( games)?( launcher)?", "battle\\.net", "xbox( live)?", "microsoft store",
+		"rockstar( games)?( launcher)?", "battle\\.net", "pc/xbox( live)?", "xbox (one|series x\\|s)", "xbox( live)?",
+		"microsoft store", "windows( 10| 11)? store", "official website",
 		"psn", "playstation( network)?", "nintendo( eshop)?", "eshop",
 	].join("|") + ")[\\s-]+(cd[\\s-]+)?(key|gift|altergift|code)\\b.*$", "i");
+	// After a platform in brackets, a plain "Key": "Grand Theft Auto V (Xbox
+	// One & Xbox Series X|S) Key UNITED STATES".
+	const keyShopBareKey = /[\s-]+(cd[\s-]+)?(key|gift|code)\b.*$/i;
 	const keyShopPlatform = /\s*\((pc|mac|linux|windows|pc\/mac|dlc|xbox[^)]*|ps[45][^)]*|playstation[^)]*|nintendo[^)]*|switch[^)]*)\)/gi;
 
 	// Names that end with the kind of key and the region: "HELLDIVERS 2 Steam
@@ -2422,17 +2447,25 @@ Copyright 2026, SentaiBrad
 	// isn't a product).
 	function keyTypeGameName(title) {
 		const cleaned = title.replace(keyShopPlatform, " ").replace(/\s+/g, " ").trim();
-		if (!keyShopKeyType.test(cleaned)) return "";
-		const name = cleaned.replace(keyShopKeyType, "").trim();
+		const hadPlatform = cleaned !== title.replace(/\s+/g, " ").trim();
+		let name;
+		if (keyShopKeyType.test(cleaned)) name = cleaned.replace(keyShopKeyType, "").trim();
+		else if (hadPlatform && keyShopBareKey.test(cleaned)) name = cleaned.replace(keyShopBareKey, "").trim();
+		else return "";
 		// Mystery keys ("1 Random Steam Key") and gift cards aren't a game.
 		if (/^(\d+x?\s+)?random(\s+\d+)?$/i.test(name) || /\b(gift card|wallet)\b/i.test(name)) return "";
 		return name;
 	}
 
 	// Products that aren't one game: mystery and random keys, gift and wallet
-	// cards, game currency, subscriptions.
+	// cards, game currency, subscriptions. "Mystery" and "random" only in the
+	// shapes of a mystery product ("3 x Deluxe Mystery", "GOTY Mystery",
+	// "Random Steam Key", "Mystery Box", "Football Manager 27 EU or Mystery"),
+	// since games use the words too ("Trine 4: … Melody of Mystery", "Lost In
+	// Random").
+	const mysteryProduct = /^\d+\s*x\b|\bor\s+(mystery|random)\b|\b(premium|deluxe|diamond|goty|master|challenger|pro|starter|gold|silver|platinum|ultimate|legendary|epic|elite|vip|aaa|indie)\s+(mystery|random)\b|\b(mystery|random)(\s+(steam|pc))?(\s+cd)?\s+(keys?|box|bundle|games?|pack)\b|^(mystery|random)$/i;
 	function isNotAGame(name) {
-		return /\b(mystery|random|gift card|wallet|top-?up|robux|v-bucks|diamonds|game pass|subscription|membership)\b/i.test(name);
+		return mysteryProduct.test(name) || /\b(gift card|wallet|top-?up|robux|v-bucks|diamonds|game pass|subscription|membership)\b/i.test(name);
 	}
 
 	// Regions key shops put in their names. Codes in upper case only and words
