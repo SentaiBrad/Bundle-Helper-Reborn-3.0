@@ -7,7 +7,7 @@
 - **Region fixes:**
   - AllKeyShop is switched to your currency every time you land on another currency's page, not only once per tab.
   - A failed state lookup is no longer saved for 30 days; it's tried again on a later page (once per tab).
-  - **The state lookup uses GeoJS** (`get.geojs.io`, open source, no account) instead of ipapi.co, which now blocks scripts with a "Just a moment" check, so the lookup never worked. Same rules: off unless you switch it on, HTTPS, no cookies, at most once every 30 days, only the state kept.
+  - **The state lookup uses GeoJS** (`get.geojs.io`, open source, no account) instead of ipapi.co, which now blocks scripts with a "Just a moment" check, so the lookup never worked. Same rules: off unless you switch it on, HTTPS, no cookies, at most once every 30 days, only the state kept. Switching it on looks the state up on the next page.
 
 ## 3.0.87
 
