@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.0.84
+
+- **Fanatical listings use Fanatical's own Steam IDs when the name isn't enough.** On the deals page, store listings and carousels, a card whose name finds nothing on Steam, or only a guessed edition, is now checked against its own product data (the same data its game page uses, which has the exact Steam ID). "XCOM® 2 Collection", "Mafia: Trilogy" and "Tomb Raider GOTY Edition" are marked now. Only those cards cost a request to Fanatical, saved for 30 days; the rest are still matched by name.
+  - Fanatical often gives an edition its game's own ID ("Borderlands 4 Super Deluxe Edition"), so a product named "… Edition" (not "Standard Edition") with a game ID is marked as an edition: partly owned when you own the game.
+- **Edition names match Steam's better, on every site matched by name.** "Super" counts as an edition word ("Super Deluxe Edition"), and "Digital" is left out when comparing editions, so "STARFIELD - Premium Edition" finds Steam's "Starfield Digital Premium Edition".
+- Saved name lookups are cleared once, so these are looked up again.
+
 ## 3.0.83
 
 - **New: your region and currency on stores.** Settings has a new group, "Region and currency". Stores that show another currency are switched to yours once per tab, the way their own switch would: AllKeyShop (its USD pages), GameSeal (its country and currency form) and Gamivo (its currency cookie). On by default ("Pick my region and currency on stores").

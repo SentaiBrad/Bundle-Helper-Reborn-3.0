@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.83
+// @version         3.0.84
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://gg.deals/*
 // @match           *://isthereanydeal.com/*
@@ -861,7 +861,7 @@ Copyright 2026, SentaiBrad
 	// the last " - " or ":" ("Tales of ARISE - Beyond the Dawn Edition").
 	// Returns the title unchanged when it has none.
 	function withoutEditionWords(title) {
-		const words = title.replace(/(\s*[:\-–—]?\s*\b(digital|deluxe|definitive|ultimate|complete|special|enhanced|anniversary|gold|premium|standard|collector'?s|director'?s cut|game of the year|goty)\b)+(\s+edition)?\s*$/i, "").trim();
+		const words = title.replace(/(\s*[:\-–—]?\s*\b(digital|super|deluxe|definitive|ultimate|complete|special|enhanced|anniversary|gold|premium|standard|collector'?s|director'?s cut|game of the year|goty)\b)+(\s+edition)?\s*$/i, "").trim();
 		if (words && words !== title.trim()) return words;
 		return title.replace(/(\s*:\s+|\s+[-–—]\s+)[^:\-–—]*\bedition\s*$/i, "").trim() || title;
 	}
@@ -873,10 +873,12 @@ Copyright 2026, SentaiBrad
 
 	// The edition at the end of a title, as a comparison key: "Evil Genius 2:
 	// World Domination Deluxe Edition" and "Evil Genius 2 Deluxe Edition" both
-	// give "deluxe". "" when the title has none.
+	// give "deluxe". "Digital" is left out, as stores drop it ("STARFIELD -
+	// Premium Edition" is Steam's "Starfield Digital Premium Edition"). ""
+	// when the title has none.
 	function editionKey(title) {
 		const rest = title.trim().slice(withoutEditionWords(title).length);
-		return normalizeTitle(rest).replace(/(^| )edition$/, "").trim();
+		return normalizeTitle(rest).replace(/(^| )edition$/, "").replace(/^digital /, "").trim();
 	}
 
 	// "Standard Edition" is the plain game.
@@ -907,7 +909,7 @@ Copyright 2026, SentaiBrad
 	// reads the stored copy first and changes only its own entries; writing back
 	// a copy read earlier would undo what other tabs saved or cleared since.
 	const savedLookupsKey = "bh_title_cache";
-	const savedLookupsVersion = 7;
+	const savedLookupsVersion = 8;
 	const savedMatchDays = 30;
 	const savedMissDays = 1;
 	let savedLookups = null;
@@ -2231,15 +2233,16 @@ Copyright 2026, SentaiBrad
 	}
 
 	// Products in Fanatical's search answers (the deals page, carousels,
-	// recommendations), by cover file name: {name, type}. These answers have
-	// no Steam IDs, so such cards are looked up on Steam by name.
+	// recommendations), by cover file name: {name, type, slug}. These answers
+	// have no Steam IDs, so such cards are looked up on Steam by name, and
+	// by their product data (from the slug) when the name isn't enough.
 	const fanaticalListedProducts = new Map();
 
 	function rememberListedProducts(data, depth = 0) {
 		if (!data || typeof data !== "object" || depth > 4) return;
 		for (const item of Array.isArray(data) ? data : Object.values(data)) {
 			if (item?.cover && item.name && item.slug && !item.steam) {
-				fanaticalListedProducts.set(item.cover, {name: item.name, type: item.type});
+				fanaticalListedProducts.set(item.cover, {name: item.name, type: item.type, slug: item.slug});
 			} else {
 				rememberListedProducts(item, depth + 1);
 			}
@@ -2341,6 +2344,35 @@ Copyright 2026, SentaiBrad
 			const missing = countMissingMembers(pack);
 			debugLog.add("lookup", `Fanatical product ${slug}: ${pack?.members.length ?? 0} Steam games inside${missing ? `, ${missing} not found` : ""}`);
 			return {result: pack, cacheable: true, days: packSaveDays(pack)};
+		});
+	}
+
+	// A listed Fanatical product's Steam match from its own product data (the
+	// request its game page makes): for cards whose name finds nothing on
+	// Steam, or only a guessed edition. Fanatical's ID is exact; it often
+	// gives an edition the game's own ID ("Borderlands 4 Super Deluxe
+	// Edition" = app 1285190), so a name with edition words is marked as an
+	// edition of that game. Saved like any lookup; null when it has no match.
+	function lookupFanaticalProduct(slug) {
+		return cachedLookup(`fanatical-product:${slug}`, `Fanatical product ${slug}`, async () => {
+			let data;
+			try {
+				requestCounts.fanatical++;
+				const response = await fetch(`/api/products-group/${encodeURIComponent(slug)}/en`);
+				if (!response.ok) throw new Error(`HTTP ${response.status}`);
+				data = await response.json();
+			} catch (error) {
+				debugLog.add("lookup", `Fanatical product ${slug}: request failed (${error}), will retry next visit`);
+				return {result: null, cacheable: false};
+			}
+			// Its name was already looked up, so only its Steam data counts here.
+			let match = await resolveProduct({...fanaticalProduct(data), name: ""});
+			// Any "… Edition" counts ("Settlers Edition"), except the standard one.
+			const name = (data?.name ?? "").trim();
+			const isEdition = name && (withoutEditionWords(name) !== name || /\bedition$/i.test(name)) && withoutStandardEdition(name) === name;
+			if (match?.type === "app" && isEdition) match = {...match, edition: true};
+			debugLog.add("lookup", `Fanatical product ${slug}: ${match ? `${match.type} ${match.id ?? `of ${match.members?.length}`}${match.edition ? " (edition)" : ""}` : "no Steam data"}`);
+			return {result: match, cacheable: true};
 		});
 	}
 
@@ -2831,8 +2863,15 @@ Copyright 2026, SentaiBrad
 			// fills these from its search answers, which have no Steam IDs, so
 			// they're looked up on Steam by name. The name comes from those
 			// answers, or else from the cover's "Product cover for …" text.
+			// When the name finds nothing, or only a guessed edition, the card's
+			// own product data (Fanatical's exact Steam ID) decides instead.
 			// Waiting for the hook's 2 seconds keeps product data that's still
 			// on its way from being overtaken by a name lookup.
+			function slugFromCard(card) {
+				const href = card.querySelector('a[href*="/game/"], a[href*="/dlc/"]')?.getAttribute("href") ?? "";
+				return /\/(?:game|dlc)\/([^/?#]+)/.exec(href)?.[1] ?? "";
+			}
+
 			function markListedProducts() {
 				if (pageDataUrl() || !hookHadItsChance) return;
 				for (const img of document.querySelectorAll(`${fanaticalContent} img.img-full[srcset]`)) {
@@ -2845,10 +2884,26 @@ Copyright 2026, SentaiBrad
 					const name = listed?.name ?? (img.alt.startsWith("Product cover for ") ? img.alt.slice("Product cover for ".length).trim() : "");
 					if (!name) continue;
 					card.classList.add("bh_already_processed");
-					lookUpAndMark(card, name, "Fanatical listing without Steam data, name looked up on Steam", (match) => {
+					const slug = listed?.slug ?? slugFromCard(card);
+					let source = "Fanatical listing without Steam data, name looked up on Steam";
+					resolveName(name).then(async (byName) => {
+						let match = byName;
+						if ((!match || match.edition) && slug) {
+							const exact = await lookupFanaticalProduct(slug);
+							if (exact) {
+								match = exact;
+								source = "Fanatical's product data (its Steam ID)";
+							}
+						}
+						recordItem(name, source, match);
+						if (!match) {
+							card.classList.add("bh_nomatch");
+							filterCard(card);
+							return;
+						}
 						makeCard(cardFrame(card));
 						markMatch(card, match, (link) => placeSteamLink(card, link));
-					});
+					}).catch(onLookupError(card, name, source));
 				}
 			}
 
@@ -3997,7 +4052,7 @@ Copyright 2026, SentaiBrad
 			section("Saved lookups");
 			const saved = Object.entries(readSavedLookups());
 			const kind = (key) => {
-				if (key.startsWith("fanatical-contents:")) return "Fanatical products";
+				if (key.startsWith("fanatical-contents:") || key.startsWith("fanatical-product:")) return "Fanatical products";
 				if (key.startsWith("package-check:") || key.startsWith("dlc-base:")) return "Steam ID checks";
 				return "Titles";
 			};

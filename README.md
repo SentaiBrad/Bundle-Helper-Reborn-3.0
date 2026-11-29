@@ -41,7 +41,7 @@ Updates are picked up automatically from this repository.
 | Site | How games are recognized | Status |
 |---|---|---|
 | Humble Bundle | Game title, looked up on Steam | Working on bundle pages, the store and its search lists, and the Humble Choice member page (this month's games) |
-| Fanatical | Fanatical's own product data, which includes Steam IDs, on bundle, pick-and-mix and game pages; game title, looked up on Steam, on the deals page, home page and store listings | Working |
+| Fanatical | Fanatical's own product data, which includes Steam IDs, on bundle, pick-and-mix and game pages; game title, looked up on Steam, on the deals page, home page and store listings, with the product's own data when the title isn't enough | Working |
 | Eneba | Game title, looked up on Steam (keys for any launcher or console, checked against your Steam library) | Working on store listings; product pages not yet checked |
 | Green Man Gaming Bundles | Game title, looked up on Steam | Not working: the bundles moved to `greenmangaming.com/bundles`, where the script doesn't run yet |
 | AllKeyShop | Game title, looked up on Steam | Working on the catalogue; game pages not yet checked |
@@ -73,7 +73,7 @@ Everything stays in your browser, in your userscript manager's storage. Nothing 
 
 - **Steam library:** your owned, wishlisted and ignored lists are read from `store.steampowered.com` while you're signed in, and saved for up to 24 hours. If you're signed out, the saved lists are kept and the panel asks you to sign in.
 - **Title lookups:** game titles are searched on Steam's store search, and Steam's public app and package details are read to find packages and to check IDs a store gives. Results are saved: found titles for 30 days, not-found titles for 1 day.
-- **Fanatical:** the script reads the product data Fanatical's own pages load. It requests data from Fanatical itself only when it needs the games inside a product, or when the page loaded its data before the script started. Results are saved for 30 days (a pack with a game that wasn't found, for 1 day).
+- **Fanatical:** the script reads the product data Fanatical's own pages load. It requests data from Fanatical itself only when it needs the games inside a product, when a listed product's name isn't enough to find it on Steam, or when the page loaded its data before the script started. Results are saved for 30 days (a pack with a game that wasn't found, for 1 day).
 - **Region and currency:** "From Steam" reads your Steam account's country and its currency from `store.steampowered.com` every 30 days; only the two codes are saved ("US", "USD"). Stores are switched with their own settings (a page address, a form, a cookie), the same as using their switch yourself.
 - **State (optional IP lookup):** only if you switch on "Look up my state from my IP", the script asks `ipapi.co` over HTTPS, without cookies, at most once every 30 days. ipapi.co sees your IP address, as any website does; only the state is saved, never the IP. A state you pick in Settings needs no lookup. Debug reports only say whether a state is set.
 - **No API key is needed.** If you enter an optional Steam Web API key, it's stored only in your userscript manager and never logged or shown in the debug report.
