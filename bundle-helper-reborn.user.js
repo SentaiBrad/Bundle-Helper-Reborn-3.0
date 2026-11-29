@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.84
+// @version         3.0.85
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://gg.deals/*
 // @match           *://isthereanydeal.com/*
@@ -803,6 +803,7 @@ Copyright 2026, SentaiBrad
 			.toLowerCase()
 			.replace(/['’.]/g, "")               // F.E.A.R. -> fear, Assassin's -> assassins
 			.replace(/[^a-z0-9]+/g, " ")          // other punctuation -> space
+			.replace(/\bgoty\b/g, "game of the year")
 			.trim();
 	}
 
@@ -820,8 +821,10 @@ Copyright 2026, SentaiBrad
 		});
 	}
 
+	// Bracketed extras on either side: "[Early Access]", and Steam's "Cursed
+	// Castilla (Maldita Castilla EX)" for a store's "Cursed Castilla".
 	function removeBrackets(title) {
-		return title.replace(/\[[^\]]*\]/g, " ");
+		return title.replace(/\[[^\]]*\]/g, " ").replace(/\([^)]*\)/g, " ");
 	}
 
 	// Roman numerals as whole words, never the first word ("X-COM", "V Rising").
@@ -834,7 +837,7 @@ Copyright 2026, SentaiBrad
 	}
 
 	// Trailing edition words, removed only as the last attempt.
-	const editionSuffix = /(\s+(definitive|ultimate|complete|deluxe|special|enhanced|anniversary|gold|premium|standard|digital deluxe|game of the year|goty|collectors|directors cut)(\s+edition)?|\s+(edition|remastered|remaster|hd|goty))+$/;
+	const editionSuffix = /(\s+(definitive|ultimate|complete|deluxe|special|enhanced|anniversary|gold|premium|standard|digital deluxe|game of the year|goty|collectors|directors cut)(\s+edition)?|\s+(edition|remastered|remaster|hd|goty|se))+$/;
 	function removeEdition(normalized) {
 		return normalized.replace(editionSuffix, "").trim();
 	}
@@ -1099,6 +1102,14 @@ Copyright 2026, SentaiBrad
 			if (dotted === null) hadError = true;
 			else addGames(dotted);
 		}
+		// The shorter searches can list the game itself: "Tomb Raider GOTY
+		// Edition" finds nothing, "Tomb Raider" lists "Tomb Raider Game of the
+		// Year". Never by leaving the edition words out: "Borderlands 3 Ultimate
+		// Edition" isn't the plain "Borderlands 3" (that's the package step's).
+		if (candidatesSeen.length > candidates.length) {
+			const game = pickSteamMatch(title, candidatesSeen.slice(candidates.length), packageMatchAttempts);
+			if (game) { log("matched game from a shorter search", game); return {result: {type: "app", id: game}, cacheable: true}; }
+		}
 		log("games whose name starts the title:", games);
 		const packageTitle = withoutStandardEdition(title.trim());
 		for (const game of games.slice(0, 2)) {
@@ -1192,7 +1203,18 @@ Copyright 2026, SentaiBrad
 			const found = await resolveTitle(withoutYear);
 			if (found) return found;
 		}
-		const parts = name.split(/\s+\+\s+/).map((part) => part.trim()).filter(Boolean);
+		// Likewise "Remake": a store's "Dead Space Remake" is Steam's "Dead Space".
+		const withoutRemake = name.replace(/\s*[(-]?\s*remake\)?\s*$/i, "").trim();
+		if (withoutRemake && withoutRemake !== name.trim()) {
+			const found = await resolveTitle(withoutRemake);
+			if (found) return found;
+		}
+		// "X and Y Bundle" too ("Homeworld Remastered Collection and Deserts of
+		// Kharak Bundle"); "and" and "&" only in a name ending in "Bundle" or
+		// "Pack", so "Dungeons & Dragons" stays whole.
+		let parts = name.split(/\s+\+\s+/);
+		if (parts.length < 2 && /\s(bundle|pack)$/i.test(name.trim())) parts = name.trim().replace(/\s+(bundle|pack)$/i, "").split(/\s+(?:and|&)\s+/i);
+		parts = parts.map((part) => part.trim()).filter(Boolean);
 		if (parts.length < 2) return null;
 		const matches = await Promise.all(parts.map((part) => resolveTitle(part)));
 		if (!matches.some(Boolean)) return null;
@@ -2437,7 +2459,8 @@ Copyright 2026, SentaiBrad
 	// Kinguin and Gamivo: names with the kind of key, sometimes a region before
 	// it, and sometimes "DLC" after the name ("Poppy Playtime - Chapter 2 DLC").
 	function keyShopGameName(title) {
-		const name = withoutRegions(keyTypeGameName(title.replace(keyShopRegion, "")).replace(/\s+DLC$/i, "").trim());
+		// "PRE-ORDER" sits between the name and the region: "… Commander Edition PRE-ORDER LATAM PC Steam CD Key".
+		const name = withoutRegions(keyTypeGameName(title.replace(/\s+pre-?order\b/gi, "").replace(keyShopRegion, "")).replace(/\s+DLC$/i, "").trim());
 		return isNotAGame(name) ? "" : name;
 	}
 

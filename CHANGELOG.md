@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.0.85
+
+- **More names found on Steam, on every site matched by name.** From misses on Fanatical, Humble and Kinguin:
+  - "GOTY" and "Game of the Year" count as the same: "Tomb Raider GOTY Edition" is Steam's "Tomb Raider Game of the Year".
+  - When the full name finds nothing, the shorter search (the name before ":" or without its edition) is checked for the game itself, not only for its packages. Edition words are never left out there, so an edition isn't taken for the plain game.
+  - Brackets are left out on both sides: "Cursed Castilla" is Steam's "Cursed Castilla (Maldita Castilla EX)".
+  - "SE" counts as an edition ending in the last-resort match: "Death Ray Manta" is Steam's "Death Ray Manta SE".
+  - A trailing "Remake" is tried without, like a year already is: "Dead Space Remake" is Steam's "Dead Space".
+  - "X and Y Bundle" (or "X & Y Pack") is split into its games like "X + Y"; "and" and "&" only split names ending in "Bundle" or "Pack", so "Dungeons & Dragons" stays whole.
+  - Key shops: "PRE-ORDER" is left out of names ("… Commander Edition PRE-ORDER LATAM PC Steam CD Key").
+
 ## 3.0.84
 
 - **Fanatical listings use Fanatical's own Steam IDs when the name isn't enough.** On the deals page, store listings and carousels, a card whose name finds nothing on Steam, or only a guessed edition, is now checked against its own product data (the same data its game page uses, which has the exact Steam ID). "XCOM® 2 Collection", "Mafia: Trilogy" and "Tomb Raider GOTY Edition" are marked now. Only those cards cost a request to Fanatical, saved for 30 days; the rest are still matched by name.
