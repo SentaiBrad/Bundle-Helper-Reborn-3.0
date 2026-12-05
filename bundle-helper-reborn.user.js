@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.94
+// @version         3.0.95
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://gg.deals/*
 // @match           *://isthereanydeal.com/*
@@ -1689,6 +1689,9 @@ Copyright 2026, SentaiBrad
 	// leaving holes. Cards are checked again whenever their marking changes.
 
 	const filterCardSelector = ".bh_card, .bh_keyshop_card";
+	// Slide tracks of the common carousel libraries (Owl, Swiper, Slick,
+	// Splide, Glide, Bootstrap, Embla, Keen).
+	const carouselSelector = ".owl-stage, .swiper-wrapper, .slick-track, .splide__list, .glide__slides, .carousel-inner, .embla__container, .keen-slider";
 	// A marked item holding exactly one framed cover is a card too (Humble's
 	// frame is on the cover, deeper inside the card); never a whole section.
 	// An unmatched item never gets a frame, so it counts as a card when it
@@ -1723,16 +1726,48 @@ Copyright 2026, SentaiBrad
 	const unsureItems = new Set();
 	let unsureTimer = 0;
 
+	// What the filter did to each item, for the debug view.
+	const filterActions = new Map();
+
+	function filterReason(element) {
+		const mode = getSetting("filter");
+		const state = element.classList.contains("bh_owned") ? "owned" : element.classList.contains("bh_ignored") ? "ignored" : element.classList.contains("bh_nomatch") ? "not found on Steam" : "not owned, not wishlisted";
+		return mode === "wishlist" ? `${state} (Wishlist only)` : `${state} (Hide owned)`;
+	}
+
+	// A short name for an item in the debug view.
+	function filterItemName(element) {
+		const notOwn = (node) => !node.closest(".bh_steamlink, bh-label, bh-frame");
+		const named = [...element.querySelectorAll("[class*='name'], [class*='title'], h1, h2, h3, h4")].find((node) => notOwn(node) && node.textContent.trim());
+		const image = [...element.querySelectorAll("img[alt]:not([alt=''])")].find(notOwn);
+		const text = named?.textContent || image?.alt || [...element.querySelectorAll("a")].find((node) => notOwn(node) && node.textContent.trim())?.textContent || "";
+		return text.replace(/\s+/g, " ").trim().slice(0, 80) || "(no name)";
+	}
+
 	function filterCard(element) {
+		if (filterActions.size > 2000) for (const old of filterActions.keys()) if (!old.isConnected) filterActions.delete(old);
 		if (!isFilterableCard(element)) {
 			if (element.classList.contains("bh_nomatch")) unsureItems.add(element);
+			filterActions.set(element, {action: "not treated as a card, never filtered", why: "", box: ""});
 			return;
 		}
 		unsureItems.delete(element);
 		const box = filterBox(element);
-		const hide = shouldHide(element);
-		if (box.classList.contains("bh_filtered") !== hide) {
-			box.classList.toggle("bh_filtered", hide);
+		// A carousel places its slides itself, so a removed slide leaves a blank
+		// gap: a card in one is faded out instead (bh_filtered_dim). A banner
+		// carousel showing one big slide at a time (wider than half the
+		// carousel) is left alone: a faded banner only looks broken.
+		const track = box.closest(carouselSelector);
+		const banner = track && box.getBoundingClientRect().width > 0.5 * (track.parentElement?.getBoundingClientRect().width ?? Infinity);
+		const hide = !banner && shouldHide(element);
+		const css = track ? "bh_filtered_dim" : "bh_filtered";
+		filterActions.set(element, {
+			action: banner ? "banner slide, left alone" : !hide ? "shown" : track ? "faded (in a carousel)" : "hidden",
+			why: hide ? filterReason(element) : "",
+			box: [box.tagName.toLowerCase(), ...[...box.classList].filter((name) => !name.startsWith("bh_")).slice(0, 2)].join("."),
+		});
+		if (box.classList.contains(css) !== hide) {
+			box.classList.toggle(css, hide);
 			schedulePanelUpdate();
 			schedulePageFill();
 			if (unsureItems.size) {
@@ -3839,6 +3874,7 @@ Copyright 2026, SentaiBrad
 			$("#open-debug").classList.toggle("on", view === "debug");
 			$("#title").textContent = {main: "Bundle Helper", settings: "Settings", debug: "Debug"}[view];
 			panel.update();
+			if (view === "settings") settingsView.fit();
 		}
 
 		function setMinimized(minimized) {
@@ -3889,6 +3925,7 @@ Copyright 2026, SentaiBrad
 				const right = getSetting("panel_corner") === "right";
 				host.style.left = right ? "auto" : "0";
 				host.style.right = right ? "0" : "auto";
+				settingsView.fit();
 			},
 			update() {
 				try {
@@ -3907,7 +3944,7 @@ Copyright 2026, SentaiBrad
 				$("#signin").hidden = !steamLooksSignedOut;
 				const filterMode = getSetting("filter");
 				const showHidden = filterMode !== "all" && getSetting("filter_count");
-				const hiddenText = `${document.querySelectorAll(".bh_filtered").length} hidden (${filterMode === "wishlist" ? "wishlist only" : "owned"})` +
+				const hiddenText = `${document.querySelectorAll(".bh_filtered, .bh_filtered_dim").length} hidden (${filterMode === "wishlist" ? "wishlist only" : "owned"})` +
 					(!pageFill.added ? "" : pageFillSites[siteHostname()]?.loadMore ? ` · ${pageFill.cards} more loaded (Load More × ${pageFill.added})` : ` · ${pageFill.cards} added from the next ${pageFill.added === 1 ? "page" : `${pageFill.added} pages`}`);
 				$("#bar-hidden").hidden = !showHidden;
 				$("#bar-hidden").textContent = hiddenText;
@@ -3965,7 +4002,6 @@ Copyright 2026, SentaiBrad
 		["Steam", ["Steam", "Steam Web API (optional)", "Saved data"]],
 	];
 	const settingsFoldsKey = "bh_settings_folds";
-	const settingsFoldedByDefault = ["Steam Web API (optional)"];
 
 	// Builds the settings view from settingDefinitions: a tab bar, then one
 	// page per tab with its groups as folding sections, plus the API key field
@@ -3979,7 +4015,7 @@ Copyright 2026, SentaiBrad
 		container.append(tabBar, body);
 		const pages = {};
 		const sections = {};
-		const folds = {...Object.fromEntries(settingsFoldedByDefault.map((group) => [group, true])), ...GM_getValue(settingsFoldsKey, {})};
+		const folds = {...GM_getValue(settingsFoldsKey, {})};
 		function selectTab(name) {
 			for (const [tab, page] of Object.entries(pages)) page.hidden = tab !== name;
 			for (const button of tabBar.querySelectorAll("button")) button.setAttribute("aria-pressed", String(button.dataset.settingsTab === name));
@@ -4146,6 +4182,20 @@ Copyright 2026, SentaiBrad
 				selectTab(sections[group].tab);
 				setFolded(group, false);
 			},
+			// One height for every tab, whatever is folded: the tallest tab with
+			// every section open (the panel still caps it at the window). The
+			// panel sits on the bottom edge, so a changing height would move the
+			// tabs and headings on every tab switch or fold.
+			fit() {
+				if (container.hidden) return;
+				body.style.height = "";
+				const shown = [...Object.values(pages), ...Object.values(sections).map((section) => section.content)].map((el) => [el, el.hidden]);
+				for (const [el] of shown) el.hidden = false;
+				const pad = body.offsetHeight - body.clientHeight + parseFloat(getComputedStyle(body).paddingTop) + parseFloat(getComputedStyle(body).paddingBottom);
+				const tallest = Math.max(...Object.values(pages).map((page) => page.offsetHeight));
+				for (const [el, hidden] of shown) el.hidden = hidden;
+				body.style.height = `${Math.ceil(tallest + pad)}px`;
+			},
 		};
 	}
 
@@ -4187,6 +4237,19 @@ Copyright 2026, SentaiBrad
 			row.append(dot, name, source);
 			container.append(row);
 		}
+		const pre = document.createElement("pre");
+		pre.textContent = `\n${filterReportTitle}\n${filterReportLines().join("\n")}`;
+		container.append(pre);
+	}
+
+	const filterReportTitle = "Filter (item = what the filter did, why, the element hidden or faded)";
+
+	function filterReportLines() {
+		const lines = [];
+		for (const [element, entry] of filterActions) {
+			if (element.isConnected) lines.push(`${filterItemName(element)} = ${[entry.action, entry.why, entry.box].filter(Boolean).join(", ")}`);
+		}
+		return lines.length ? lines : ["(nothing checked yet)"];
 	}
 
 	// A short message next to the debug view's buttons, gone after a moment.
@@ -4365,6 +4428,10 @@ Copyright 2026, SentaiBrad
 			value("Marked partly owned packs", count(".bh_partial"));
 			value("Marked packs", count(".bh_pack"));
 			value("Steam buttons", count(".bh_steamlink"));
+			const filterTally = {};
+			for (const [element, entry] of filterActions) if (element.isConnected) filterTally[entry.action] = (filterTally[entry.action] ?? 0) + 1;
+			value("Filter setting", getSetting("filter"));
+			value("Filter results", Object.entries(filterTally).map(([action, n]) => `${action} ${n}`).join("; ") || "nothing checked yet");
 			value("Processed elements", count(".bh_already_processed"));
 			value("Page watchers", activeMutationObservers.length);
 			value("Panel put back after the site removed it", debugState.panel_put_back);
@@ -4404,6 +4471,9 @@ Copyright 2026, SentaiBrad
 			section("Items (name = result, source)");
 			for (const item of pageItems) value(item.name, `${itemState(item.match).text}, from ${item.source}`);
 			if (!pageItems.length) lines.push("(none yet)");
+
+			section(filterReportTitle);
+			lines.push(...filterReportLines());
 		}
 
 		if (want("log")) {
@@ -4495,6 +4565,15 @@ Copyright 2026, SentaiBrad
 			/* Cards hidden by the filter (filterCard). */
 			.bh_filtered {
 				display: none !important;
+			}
+			/* In a carousel: faded instead, so the slides keep their places. */
+			.bh_filtered_dim {
+				opacity: 0.15 !important;
+				filter: grayscale(1) !important;
+				transition: opacity 0.15s;
+			}
+			.bh_filtered_dim:hover {
+				opacity: 0.6 !important;
 			}
 
 			/* Marking: a colored outline on the item (cards get a frame and label
