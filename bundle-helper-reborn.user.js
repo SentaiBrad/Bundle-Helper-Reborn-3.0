@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.90
+// @version         3.0.91
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://gg.deals/*
 // @match           *://isthereanydeal.com/*
@@ -3159,17 +3159,39 @@ Copyright 2026, SentaiBrad
 				}
 				return card;
 			}
+			// A card's cover: the box holding its picture. In the top-ten lists the
+			// thumbnail shares its box with the name and price, so it gets a box of
+			// its own (.bh_gmg_cover) and only the thumbnail is marked.
+			GM_addStyle(`
+				.bh_gmg_cover {
+					display: block;
+					position: relative;
+					flex: none;
+				}
+			`);
+			function coverFor(img) {
+				if (!img) return null;
+				const picture = img.closest("picture") ?? img;
+				if (!picture.parentElement.textContent.trim()) return picture.parentElement;
+				const box = document.createElement("span");
+				box.className = "bh_gmg_cover";
+				box.style.float = getComputedStyle(picture).float;
+				picture.before(box);
+				box.appendChild(picture);
+				return box;
+			}
 			function processGmgStore() {
 				const links = [...document.querySelectorAll('a[href*="/games/"]')].filter((link) => !link.closest("header, nav, footer, .bh_already_processed") && gamePath(link) && gamePath(link) !== location.pathname);
 				noteRule("Green Man Gaming game cards (blocks around one /games/ link)", links.length);
 				for (const link of links) {
 					if (link.closest(".bh_already_processed")) continue;
 					const card = cardFor(link, gamePath(link));
-					const img = [...card.querySelectorAll("img[alt]")].find((image) => image.alt.trim() && image.alt !== "PDP Game");
+					const pictures = [...card.querySelectorAll("img")];
+					const img = pictures.find((image) => image.alt.trim() && image.alt !== "PDP Game");
 					const nameElement = [...card.querySelectorAll('.prod-name, [class*="name"], [class*="title"]')].find((el) => el.textContent.trim());
 					const name = (nameElement?.textContent ?? img?.alt ?? link.textContent).trim().replace(/\s+/g, " ");
 					if (!name || isNotAGame(name)) continue;
-					markKeyShopCard(card, img?.closest("picture")?.parentElement ?? img?.parentElement ?? card, name, "Green Man Gaming card name, looked up on Steam");
+					markKeyShopCard(card, coverFor(img ?? pictures[0]) ?? card, name, "Green Man Gaming card name, looked up on Steam");
 				}
 				const title = document.querySelector("h1")?.textContent.trim() ?? "";
 				const cover = document.querySelector('.img-container > img[alt="PDP Game"]')?.parentElement;

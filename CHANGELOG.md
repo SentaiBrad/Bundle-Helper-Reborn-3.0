@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.91
+
+- **Green Man Gaming top-ten lists fixed.** In the Bestsellers and Most Wishlisted lists, the frame, label and Steam button covered each whole row, hiding the game's name and price. They now go on the row's thumbnail only.
+
 ## 3.0.90
 
 - **Green Man Gaming store supported** (www.greenmangaming.com). Games are marked on the home page's carousels, blocks and top-ten lists, on listing pages such as Hot Deals, and on a game's own page (on its cover). There are no Steam IDs on the page, so games are matched by name. GMG bundle pages (still on greenmangamingbundles.com, listed at greenmangaming.com/bundles/) keep working as before.
