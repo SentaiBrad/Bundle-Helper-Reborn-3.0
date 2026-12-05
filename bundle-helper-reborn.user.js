@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.99
+// @version         3.0.100
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://gg.deals/*
 // @match           *://isthereanydeal.com/*
@@ -49,6 +49,7 @@
 // @match           *://eneba.com/*
 // @match           *://www.eneba.com/*
 // @run-at          document-start
+// @noframes
 // @grant           GM_addStyle
 // @grant           GM_getValue
 // @grant           GM_openInTab
@@ -82,9 +83,12 @@ Copyright 2026, SentaiBrad
 (function () {
 	"use strict";
 
-	// The hidden frame that loads a shop's next result page (see pageFill)
-	// only needs the shop's own cards; the page around it marks them.
-	if (window.top !== window && window.name === "bh_fill_frame") return;
+	// Only the page itself, never a frame inside it (@noframes, checked here
+	// too for managers that don't read it): a site's own frames (Kinguin's
+	// purchase box) would get a second panel and a second set of lookups, and
+	// the hidden frame that loads a shop's next result page (see pageFill)
+	// only needs the shop's own cards, which the page around it marks.
+	if (window.top !== window) return;
 
 	//////////////////////////////////////////////////
 	// Settings

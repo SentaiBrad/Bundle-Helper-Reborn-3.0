@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.100
+
+- **The script runs only in the page itself, never inside a site's frames** (@noframes). A site's own frames, such as the purchase box on Kinguin's product pages, got a second Bundle Helper panel and their own lookups and marking.
+
 ## 3.0.99
 
 - **Game pages marked on every store.** A game's own page now marks the game on its cover (frame, label, Steam button), as Fanatical, Eneba, GameBoost, IndieGala and Green Man Gaming already did, on AllKeyShop, Difmark, GameSeal, Gamivo, Kinguin, gg.deals, IsThereAnyDeal, itch.io and Humble's store. gg.deals and IsThereAnyDeal pages use the game's Steam ID from their Steam reviews link, so nothing needs looking up.
