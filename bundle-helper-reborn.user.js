@@ -3168,6 +3168,14 @@ Copyright 2026, SentaiBrad
 					position: relative;
 					flex: none;
 				}
+				/* The lists style every link in a row as a full-width flex box,
+				   which would stretch the Steam button across the thumbnail. */
+				.bh_gmg_cover > .bh_steamlink {
+					display: inline-block !important;
+					width: auto !important;
+					left: auto !important;
+					margin: 0 !important;
+				}
 			`);
 			function coverFor(img) {
 				if (!img) return null;

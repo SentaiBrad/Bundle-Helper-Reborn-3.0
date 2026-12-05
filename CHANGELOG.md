@@ -2,7 +2,7 @@
 
 ## 3.0.91
 
-- **Green Man Gaming top-ten lists fixed.** In the Bestsellers and Most Wishlisted lists, the frame, label and Steam button covered each whole row, hiding the game's name and price. They now go on the row's thumbnail only.
+- **Green Man Gaming top-ten lists fixed.** In the Bestsellers and Most Wishlisted lists, the frame, label and Steam button covered each whole row, hiding the game's name and price. They now go on the row's thumbnail only, and the Steam button keeps its normal size there (the lists' own link style stretched it into a bar).
 
 ## 3.0.90
 
