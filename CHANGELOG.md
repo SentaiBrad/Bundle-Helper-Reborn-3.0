@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.93
+
+- **Green Man Gaming top-ten lists marked by row.** Each row in the Bestsellers and Most Wishlisted lists now gets a thin frame around the whole row, instead of a thick frame on its small thumbnail. The thumbnail keeps a smaller label and the Steam button.
+
 ## 3.0.92
 
 - **Export Steam data** (Settings › Saved data): saves your owned, wishlisted and ignored lists and the saved title lookups as a JSON file in your downloads, for testing the script offline. The file never includes the API key, your settings or your region. It's made in your browser and goes nowhere else.

@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.92
+// @version         3.0.93
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://gg.deals/*
 // @match           *://isthereanydeal.com/*
@@ -3198,6 +3198,21 @@ Copyright 2026, SentaiBrad
 					left: auto !important;
 					margin: 0 !important;
 				}
+				/* A top-ten row is framed as a whole, thinly; its small thumbnail
+				   keeps a compact label and the Steam button, without a frame. */
+				.bh_gmg_row {
+					isolation: isolate;
+				}
+				.bh_gmg_row > bh-frame {
+					--bh-outline-width: 2px;
+				}
+				.bh_gmg_row .bh_gmg_cover > bh-frame {
+					display: none !important;
+				}
+				.bh_gmg_row .bh_gmg_cover > bh-label {
+					padding: 3px 5px;
+					font-size: 10px;
+				}
 			`);
 			function coverFor(img) {
 				if (!img) return null;
@@ -3221,7 +3236,13 @@ Copyright 2026, SentaiBrad
 					const nameElement = [...card.querySelectorAll('.prod-name, [class*="name"], [class*="title"]')].find((el) => el.textContent.trim());
 					const name = (nameElement?.textContent ?? img?.alt ?? link.textContent).trim().replace(/\s+/g, " ");
 					if (!name || isNotAGame(name)) continue;
-					markKeyShopCard(card, coverFor(img ?? pictures[0]) ?? card, name, "Green Man Gaming card name, looked up on Steam");
+					const cover = coverFor(img ?? pictures[0]) ?? card;
+					if (card.tagName === "LI" && cover !== card) {
+						card.classList.add("bh_gmg_row");
+						if (getComputedStyle(card).position === "static") card.style.position = "relative";
+						card.append(document.createElement("bh-frame"));
+					}
+					markKeyShopCard(card, cover, name, "Green Man Gaming card name, looked up on Steam");
 				}
 				const title = document.querySelector("h1")?.textContent.trim() ?? "";
 				const cover = document.querySelector('.img-container > img[alt="PDP Game"]')?.parentElement;
