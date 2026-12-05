@@ -40,15 +40,15 @@ Updates are picked up automatically from this repository.
 
 | Site | How games are recognized | Status |
 |---|---|---|
-| Humble Bundle | Game title, looked up on Steam | Working on bundle pages, the store and its search lists, and the Humble Choice member page (this month's games) |
+| Humble Bundle | Game title, looked up on Steam | Working on bundle pages, the store, its search lists and game pages, and the Humble Choice member page (this month's games) |
 | Fanatical | Fanatical's own product data, which includes Steam IDs, on bundle, pick-and-mix and game pages; game title, looked up on Steam, on the deals page, home page and store listings, with the product's own data when the title isn't enough | Working |
 | Eneba | Game title, looked up on Steam (keys for any launcher or console, checked against your Steam library) | Working on store listings; product pages not yet checked |
 | Green Man Gaming | Game title, looked up on Steam | Working on the store (home page, listings, game pages) and bundle pages (`greenmangamingbundles.com`, listed at `greenmangaming.com/bundles`) |
-| AllKeyShop | Game title, looked up on Steam | Working on the catalogue; game pages not yet checked |
-| gg.deals, IsThereAnyDeal | Game title, looked up on Steam | Off by default, since both mark your library themselves; switch each on in Settings ("Sites with their own library marking"). Working on deal lists; game pages not yet checked |
-| Kinguin, Gamivo, Difmark, GameSeal, GameBoost | Game title, looked up on Steam (keys for any launcher or console, checked against your Steam library) | Working on home pages and store listings; product pages not yet checked |
+| AllKeyShop | Game title, looked up on Steam | Working on the catalogue and game pages |
+| gg.deals, IsThereAnyDeal | Game title, looked up on Steam; on game pages, the Steam ID from the page's Steam reviews link | Off by default, since both mark your library themselves; switch each on in Settings ("Sites with their own library marking"). Working on deal lists and game pages |
+| Kinguin, Gamivo, Difmark, GameSeal, GameBoost | Game title, looked up on Steam (keys for any launcher or console, checked against your Steam library) | Working on home pages, store listings and product pages |
 | Digiphile | Digiphile's own data, which includes Steam IDs | Working on collection pages |
-| itch.io | Game title, looked up on Steam | Working on browse, sale and creator pages (`name.itch.io`) |
+| itch.io | Game title, looked up on Steam | Working on browse, sale and creator pages (`name.itch.io`) and game pages |
 | IndieGala | Steam IDs on the page | Working on store tiles, game pages and bundle pages |
 | SGTools | Steam links on the game cards | Working on "Last bundled" and "Last free" |
 | SteamGround | Steam links on the page | Working on game pages; the home page's game list isn't marked |

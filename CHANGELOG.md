@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.0.99
+
+- **Game pages marked on every store.** A game's own page now marks the game on its cover (frame, label, Steam button), as Fanatical, Eneba, GameBoost, IndieGala and Green Man Gaming already did, on AllKeyShop, Difmark, GameSeal, Gamivo, Kinguin, gg.deals, IsThereAnyDeal, itch.io and Humble's store. gg.deals and IsThereAnyDeal pages use the game's Steam ID from their Steam reviews link, so nothing needs looking up.
+- **The cover you can see.** Where a page has several copies of the cover (one for phones, a gallery's off-screen slides, a fade-in copy under the gallery), the one shown on top is marked; in a slide gallery the gallery's window is marked, so the marking stays put as slides change.
+- **Marking put back when a site redraws the cover.** Kinguin's gallery redraws itself and dropped the frame, label and Steam button; a cover that loses them is marked again, from the saved lookup. The page watcher now notices marking being taken away, so this happens straight away.
+- **The frame and label show over pictures on a raised layer.** A cover whose picture sits on its own layer (IsThereAnyDeal's box art) had the frame and label drawn under it; they now go on the picture's layer, after it.
+- **Kinguin "Rockstar Digital Download" keys** are recognized ("Red Dead Redemption 2 PC Rockstar Digital Download CD Key" is Red Dead Redemption 2), on product pages and listing cards.
+- **Humble's store pages** are marked once the page has finished loading. Marking earlier made Humble's page throw its first draw away and draw again (React error #418).
+
 ## 3.0.98
 
 - **Every site's features, listed in the debug report.** Each site now declares which of the common features it has: game lists, game pages, bundle pages, page fill, and region and currency. The debug report's new Baseline section shows each one as yes (with what was found on this page), MISSING, not needed, or not known yet, so a missing feature shows up as missing instead of a page that does nothing. Nothing is marked differently yet; this is the list the missing features will be added from.

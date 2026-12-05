@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.98
+// @version         3.0.99
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://gg.deals/*
 // @match           *://isthereanydeal.com/*
@@ -285,7 +285,9 @@ Copyright 2026, SentaiBrad
 
 	function isSiteChange(record) {
 		if (record.type === "childList") {
-			return [...record.addedNodes, ...record.removedNodes].some((node) => !isOwnNode(node));
+			// Marking taken away counts too: a site that redraws a cover drops
+			// its frame, label and Steam button, and the next scan puts them back.
+			return [...record.addedNodes].some((node) => !isOwnNode(node)) || record.removedNodes.length > 0;
 		}
 		if (record.attributeName === "class") {
 			return withoutOwnClasses(record.oldValue) !== withoutOwnClasses(record.target.getAttribute("class"));
@@ -2535,7 +2537,7 @@ Copyright 2026, SentaiBrad
 
 	const keyShopKeyType = new RegExp("[\\s-]+(pc[\\s-]+)?(" + [
 		"steam", "gog(\\.com)?", "epic games", "ea app", "origin", "ubisoft connect", "uplay",
-		"rockstar( games)?( launcher)?", "battle\\.net", "pc/xbox( live)?", "xbox (one|series x\\|s)", "xbox( live)?",
+		"rockstar( games)?( launcher| digital download)?", "battle\\.net", "pc/xbox( live)?", "xbox (one|series x\\|s)", "xbox( live)?",
 		"microsoft store", "windows( 10| 11)? store", "official website",
 		"psn", "playstation( network)?", "nintendo( eshop)?", "eshop",
 	].join("|") + ")[\\s-]+(cd[\\s-]+)?(key|gift|altergift|code)\\b.*$", "i");
@@ -2624,7 +2626,16 @@ Copyright 2026, SentaiBrad
 	// page has the Steam ID, else `name` is looked up. The filter never hides
 	// it (isFilterableCard).
 	function markGamePageCover(cover, name, source, match = null) {
-		if (!cover || cover.classList.contains("bh_already_processed")) return;
+		if (!cover) return;
+		// A site that redraws the cover (Kinguin's React gallery) can drop the
+		// frame, label and Steam button while the cover keeps its classes:
+		// marked again (the lookup is saved, so it asks Steam nothing new).
+		if (cover.classList.contains("bh_checked") && !cover.querySelector(":scope > bh-frame")) {
+			cover.classList.remove(...[...cover.classList].filter((css) => css.startsWith("bh_")));
+			cover.querySelectorAll(":scope > bh-label, :scope > .bh_steamlink").forEach((node) => node.remove());
+			debugLog.add("site", `game page cover redrawn by the site, marked again: ${name}`);
+		}
+		if (cover.classList.contains("bh_already_processed")) return;
 		cover.classList.add("bh_game_page");
 		if (!match) {
 			markKeyShopCard(cover, cover, name, source);
@@ -2636,10 +2647,37 @@ Copyright 2026, SentaiBrad
 	}
 
 	// A game page's main cover picture: the one named like the page's title,
-	// outside any card link (cards for other games are links).
+	// outside any card link (cards for other games are links). A page can
+	// hold copies that aren't shown (one for phones, a gallery's off-screen
+	// slides), so a picture on screen wins. In a slide gallery the gallery's
+	// window is the cover, so the marking stays put while the slides move.
+	const galleryWindowSelector = ".slider-frame, .embla__viewport, .swiper, .slick-list, .owl-stage-outer, .splide__track, .glide__track, .keen-slider";
+
 	function gamePageCoverByTitle(title) {
-		const img = [...document.querySelectorAll("img[alt]")].find((image) => image.alt.trim() === title && !image.closest("a[href]"));
-		return img?.closest("picture")?.parentElement ?? img?.parentElement ?? null;
+		const named = [...document.querySelectorAll("img[alt]")].filter((image) => image.alt.trim() === title && !image.closest("a[href]"));
+		const coverOf = (image) => image.closest(galleryWindowSelector) ?? image.closest("picture")?.parentElement ?? image.parentElement;
+		const onScreen = named.filter(isOnScreenPicture);
+		// Two copies in the same place (Kinguin's gallery and its fade-in copy):
+		// the one drawn on top, whose box holds what's at its centre.
+		const onTop = onScreen.find((image) => {
+			const box = image.getBoundingClientRect();
+			const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+			return hit && coverOf(image).contains(hit);
+		});
+		const img = onTop ?? onScreen[0] ?? named[0];
+		return img ? coverOf(img) : null;
+	}
+
+	function isOnScreenPicture(image) {
+		const box = image.getBoundingClientRect();
+		return box.width > 0 && box.height > 0 && box.right > 0 && box.left < window.innerWidth;
+	}
+
+	// The Steam app ID in a link to the game's Steam store page inside `root`
+	// (sites that show the game's Steam reviews link to them), or null.
+	function steamAppInLink(root) {
+		const id = root?.querySelector('a[href*="store.steampowered.com/app/"]')?.href.match(/\/app\/(\d+)/)?.[1];
+		return id ? {type: "app", id: Number(id)} : null;
 	}
 
 	// Marks a card from a match (looked up, or the store's own Steam ID) with
@@ -2648,8 +2686,11 @@ Copyright 2026, SentaiBrad
 	function markOnCover(card, cover, match) {
 		card.classList.add("bh_keyshop_card");
 		makeCard(cover);
-		cover.style.setProperty("--bh-layer", "auto");
 		const image = [...cover.children].find((child) => child.matches("img") || child.querySelector("img"));
+		// The frame and label go on the picture's own layer, right after it, so
+		// they show over it (IsThereAnyDeal's box art is on layer 2).
+		const imageLayer = image ? Number.parseInt(getComputedStyle(image).zIndex, 10) : NaN;
+		cover.style.setProperty("--bh-layer", Number.isFinite(imageLayer) ? String(imageLayer) : "auto");
 		const marking = [cover.querySelector(":scope > bh-frame"), cover.querySelector(":scope > bh-label")];
 		if (image) image.after(...marking);
 		else cover.prepend(...marking);
@@ -2685,24 +2726,24 @@ Copyright 2026, SentaiBrad
 	];
 
 	const siteBaselines = {
-		"allkeyshop.com": {lists: "yes", gamePage: "no", bundles: "n/a"},
-		"difmark.com": {lists: "yes", gamePage: "no", bundles: "n/a", pageFill: "no", region: "?"},
+		"allkeyshop.com": {lists: "yes", gamePage: "yes", bundles: "n/a"},
+		"difmark.com": {lists: "yes", gamePage: "yes", bundles: "n/a", pageFill: "no", region: "?"},
 		"digiphile.co": {lists: "n/a", gamePage: "n/a", bundles: "yes", pageFill: "n/a", region: "?"},
 		"eneba.com": {lists: "yes", gamePage: "yes", bundles: "n/a", region: "no"},
 		"fanatical.com": {lists: "yes", gamePage: "yes", bundles: "yes", region: "no"},
 		"g2a.com": {lists: "?", gamePage: "?", bundles: "?", pageFill: "?", region: "?"},
 		"gameboost.com": {lists: "yes", gamePage: "yes", bundles: "n/a", pageFill: "no", region: "?"},
-		"gameseal.com": {lists: "yes", gamePage: "no", bundles: "n/a"},
-		"gamivo.com": {lists: "yes", gamePage: "no", bundles: "n/a", pageFill: "no"},
-		"gg.deals": {lists: "yes", gamePage: "no", bundles: "n/a", pageFill: "no", region: "n/a"},
+		"gameseal.com": {lists: "yes", gamePage: "yes", bundles: "n/a"},
+		"gamivo.com": {lists: "yes", gamePage: "yes", bundles: "n/a", pageFill: "no"},
+		"gg.deals": {lists: "yes", gamePage: "yes", bundles: "n/a", pageFill: "no", region: "n/a"},
 		"greenmangaming.com": {lists: "yes", gamePage: "yes", bundles: "n/a", pageFill: "no", region: "no"},
 		"greenmangamingbundles.com": {lists: "n/a", gamePage: "n/a", bundles: "yes", pageFill: "n/a", region: "?"},
 		"hrkgame.com": {lists: "?", gamePage: "?", bundles: "?", pageFill: "?", region: "?"},
-		"humblebundle.com": {lists: "yes", gamePage: "no", bundles: "yes", region: "?"},
+		"humblebundle.com": {lists: "yes", gamePage: "yes", bundles: "yes", region: "?"},
 		"indiegala.com": {lists: "yes", gamePage: "yes", bundles: "yes", pageFill: "no", region: "?"},
-		"isthereanydeal.com": {lists: "yes", gamePage: "no", bundles: "n/a", pageFill: "no", region: "n/a"},
-		"itch.io": {lists: "yes", gamePage: "no", bundles: "?", pageFill: "no", region: "n/a"},
-		"kinguin.net": {lists: "yes", gamePage: "no", bundles: "?", region: "no"},
+		"isthereanydeal.com": {lists: "yes", gamePage: "yes", bundles: "n/a", pageFill: "no", region: "n/a"},
+		"itch.io": {lists: "yes", gamePage: "yes", bundles: "?", pageFill: "no", region: "n/a"},
+		"kinguin.net": {lists: "yes", gamePage: "yes", bundles: "?", region: "no"},
 		"sgtools.info": {lists: "yes", gamePage: "n/a", bundles: "n/a", pageFill: "n/a", region: "n/a"},
 		"steamdb.info": {lists: "?", gamePage: "n/a", bundles: "n/a", pageFill: "n/a", region: "n/a"},
 		"steamgifts.com": {lists: "?", gamePage: "n/a", bundles: "n/a", pageFill: "n/a", region: "n/a"},
@@ -2766,6 +2807,12 @@ Copyright 2026, SentaiBrad
 					cover.classList.add("bh_aks_cover");
 					markKeyShopCard(card, cover, name, "AllKeyShop card title, looked up on Steam");
 				}
+				// A game's price page: its name in the heading, marked on the
+				// picture gallery at the top.
+				if (/\/buy-[^/]+-compare-prices\/?$/.test(location.pathname)) {
+					const name = aksGameName(document.querySelector('h1 [data-itemprop="name"]')?.textContent ?? "");
+					if (name) markGamePageCover(document.querySelector("#gamepageSlider"), name, "AllKeyShop page title, looked up on Steam");
+				}
 			}
 			watchAllForChanges("body", processAllKeyShop, 1000);
 		},
@@ -2828,6 +2875,13 @@ Copyright 2026, SentaiBrad
 					const name = bracketPlatformGameName(card.querySelector(".catalog-card__card-link")?.textContent.trim() ?? "");
 					if (!cover || !name) continue;
 					markKeyShopCard(card, cover, name, "Difmark home page card, looked up on Steam");
+				}
+				// A product page ("/en/buy-cheap-<game>-<number>"): its cover
+				// picture is named like its heading.
+				if (/\/buy-cheap-[^/]+-\d+$/.test(location.pathname)) {
+					const title = document.querySelector("h1")?.textContent.trim() ?? "";
+					const name = bracketPlatformGameName(title);
+					if (name) markGamePageCover(gamePageCoverByTitle(title), name, "Difmark page title, looked up on Steam");
 				}
 			}
 			GM_addStyle(`
@@ -3204,6 +3258,11 @@ Copyright 2026, SentaiBrad
 					if (!cover || !name) continue;
 					markKeyShopCard(card, cover, name, "GameSeal card title, looked up on Steam");
 				}
+				// A product page: the name in its heading (hidden on narrow
+				// windows, still there), marked on the picture gallery.
+				const heading = document.querySelector(".product-detail-main h1.product-detail-name")?.textContent.trim() ?? "";
+				const name = heading && (keyTypeGameName(heading) || bracketPlatformGameName(heading));
+				if (name) markGamePageCover(document.querySelector(".product-detail-main .product-detail-gallery-main"), name, "GameSeal page title, looked up on Steam");
 			}
 			watchAllForChanges("body", processGameSeal, 1000);
 		},
@@ -3232,6 +3291,11 @@ Copyright 2026, SentaiBrad
 					const name = keyShopGameName(card.querySelector(".headline__name h2, .headline__name h3")?.textContent.trim() ?? "");
 					if (!cover || !name) continue;
 					markKeyShopCard(card, cover, name, "Gamivo tile title, looked up on Steam");
+				}
+				// A product page: the name in its heading, marked on its cover.
+				if (location.pathname.includes("/product/")) {
+					const name = keyShopGameName(document.querySelector(".product__header h1")?.textContent.trim() ?? "");
+					if (name) markGamePageCover(document.querySelector(".product__cover app-product-cover"), name, "Gamivo page title, looked up on Steam");
 				}
 			}
 			watchAllForChanges("body", processGamivo, 1000);
@@ -3265,6 +3329,13 @@ Copyright 2026, SentaiBrad
 					const name = card.dataset.gameTitle.trim();
 					if (!cover || !name) continue;
 					markKeyShopCard(card, cover, name, "gg.deals card, looked up on Steam");
+				}
+				// A game page: the game's name in its header box, marked on its
+				// cover; the Steam ID from the Steam reviews link beside it.
+				const header = document.querySelector(".game-header-box[data-game-title]");
+				if (header && location.pathname.startsWith("/game/")) {
+					const match = steamAppInLink(document.querySelector("#game-info-side"));
+					markGamePageCover(header.querySelector(".game-info-image"), header.dataset.gameTitle.trim(), match ? "gg.deals Steam reviews link" : "gg.deals page title, looked up on Steam", match);
 				}
 			}
 			watchAllForChanges("body", processGgDeals, 1000);
@@ -3467,9 +3538,27 @@ Copyright 2026, SentaiBrad
 				}
 			}
 
+			// A store product page ("/store/<game>"): no h1, so the name is the
+			// page title ("<game> | Humble Bundle"); marked on the picture in the
+			// purchase box, which is named like it. The store's own sections
+			// ("/store/search", "/store/promo/…") have more than one part or are
+			// listed here.
+			const storeSections = /^\/store\/(search|promo|c|sale|top-sellers|new-releases|coming-soon|on-sale|free)\b/;
+			// Humble's store pages are React pages built from the server's HTML;
+			// changing that HTML before React has taken it over makes React throw
+			// it away and draw the page again (React error #418), so the page is
+			// left alone until it has finished loading.
+			function processStorePage() {
+				if (document.readyState !== "complete") return;
+				if (!/^\/store\/[^/]+\/?$/.test(location.pathname) || storeSections.test(location.pathname)) return;
+				const title = document.title.replace(/\s*\|\s*Humble Bundle\s*$/i, "").trim();
+				if (title && title !== document.title) markGamePageCover(gamePageCoverByTitle(title), title, "Humble store page title, looked up on Steam");
+			}
+
 			const processPage = () => {
 				processBundleCards();
 				processChoiceCards();
+				processStorePage();
 			};
 			processPage();
 			watchAllForChanges("body", processPage, 2000);
@@ -3606,6 +3695,16 @@ Copyright 2026, SentaiBrad
 						markMatch(row, match, (link) => title.appendChild(link));
 					});
 				}
+				// A game page ("/game/<game>/info/" and its other tabs): the name
+				// in the heading, marked on the box art; the Steam ID from the
+				// Steam reviews link on the page.
+				if (/^\/game\/[^/]+\//.test(location.pathname)) {
+					const page = document.querySelector(".gamepage");
+					const name = document.querySelector("h1")?.textContent.trim() ?? "";
+					const boxArt = document.querySelector('img[alt="Boxart"]')?.parentElement;
+					const match = steamAppInLink(page);
+					if (name) markGamePageCover(boxArt, name, match ? "IsThereAnyDeal Steam reviews link" : "IsThereAnyDeal page title, looked up on Steam", match);
+				}
 			}
 			watchAllForChanges("body", processItad, 1000);
 		},
@@ -3636,6 +3735,16 @@ Copyright 2026, SentaiBrad
 						markMatch(tile, match, (link) => tile.querySelector(".game_thumb")?.appendChild(link));
 					});
 				}
+				processItchGamePage();
+			}
+
+			// A game page (itch:path "games/<id>"): the title in h1.game_title,
+			// marked on the page's header (its banner picture, or the title
+			// alone when there's no banner).
+			function processItchGamePage() {
+				if (!/^games\//.test(document.querySelector('meta[name="itch:path"]')?.content ?? "")) return;
+				const title = document.querySelector("h1.game_title")?.textContent.replace(/[​-‍﻿]/g, "").trim();
+				if (title) markGamePageCover(document.querySelector("#header"), title, "itch.io page title, looked up on Steam");
 			}
 
 			watchAllForChanges("body", processItchTiles, 2000);
@@ -3683,6 +3792,16 @@ Copyright 2026, SentaiBrad
 					const name = keyShopGameName(nameElem?.textContent.trim() ?? "");
 					if (!cover?.querySelector("img") || !name) continue;
 					markKeyShopCard(card, cover, name, "Kinguin home page card, looked up on Steam");
+				}
+				// A product page ("/category/<number>/<name>"): its gallery's
+				// pictures are all named like the heading; marked on the gallery's
+				// window (.slider-frame). Before the gallery has loaded, a fade-in
+				// copy of the first picture is shown, and marked meanwhile.
+				if (/^\/category\/\d+\//.test(location.pathname)) {
+					const title = document.querySelector("h1")?.textContent.trim() ?? "";
+					const name = keyShopGameName(title);
+					const gallery = [...document.querySelectorAll(".slider-frame")].find((frame) => [...frame.querySelectorAll("img[alt]")].some((img) => img.alt.trim() === title));
+					if (name) markGamePageCover(gallery ?? gamePageCoverByTitle(title), name, "Kinguin page title, looked up on Steam");
 				}
 			}
 			watchAllForChanges("body", processKinguin, 1000);
