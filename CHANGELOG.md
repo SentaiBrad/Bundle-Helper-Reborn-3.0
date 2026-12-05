@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.94
+
+- **Settings fit on screen.** Settings are split into three tabs: **Display** (panel, marking, filter, links), **Stores** (region and currency, sites with their own marking) and **Steam** (requests, API key, saved data). Each section folds; click its heading. Folded sections are remembered, and the API key section starts folded. The panel is never taller than the window, and the settings scroll inside it at any panel size. The "Settings" link shown on gg.deals and IsThereAnyDeal opens straight to their switches.
+
 ## 3.0.93
 
 - **Green Man Gaming top-ten lists marked by row.** Each row in the Bestsellers and Most Wishlisted lists now gets a thin frame around the whole row, instead of a thick frame on its small thumbnail. The thumbnail keeps a smaller label and the Steam button.

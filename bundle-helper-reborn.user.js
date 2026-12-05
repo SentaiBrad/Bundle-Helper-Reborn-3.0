@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.93
+// @version         3.0.94
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://gg.deals/*
 // @match           *://isthereanydeal.com/*
@@ -3712,7 +3712,15 @@ Copyright 2026, SentaiBrad
 			border-radius: 0.4em 0.4em 0 0;
 			box-shadow: 0 0.3em 1em rgba(0, 0, 0, 0.5);
 		}
-		.panel { width: 25em; }
+		/* Never taller than the window: the open view scrolls inside instead. */
+		.panel { width: 25em; max-height: 100vh; display: flex; flex-direction: column; }
+		.panel > * { flex: none; }
+		#view-settings:not([hidden]) { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; }
+		.settings-body { flex: 0 1 auto; min-height: 0; overflow-y: auto; padding: 0.2em 0.8em 0.7em; }
+		.fold-head { display: flex; align-items: center; gap: 0.4em; width: 100%; }
+		.fold-head::before { content: "▾"; display: inline-block; width: 0.8em; color: #8ea2b8; }
+		.fold-head[aria-expanded="false"]::before { content: "▸"; }
+		.fold-head:hover { color: #c6d4df; }
 		/* The minimized bar reaches down to the bottom edge, with its text at the
 		   top, clear of the link and loading text browsers show in the bottom
 		   corner. */
@@ -3799,7 +3807,7 @@ Copyright 2026, SentaiBrad
 				<div class="row" id="hidden-row" hidden><span>Filter</span><span id="hidden-count"></span></div>
 				<div class="actions"><button class="button" id="retry" title="Forget titles that weren't found and look them up again">Retry misses</button></div>
 			</div>
-			<div class="body" id="view-settings" hidden></div>
+			<div id="view-settings" hidden></div>
 			<div id="view-debug" hidden>
 				<div class="tabs">
 					<button data-tab="overview" aria-pressed="true">Overview</button>
@@ -3866,9 +3874,13 @@ Copyright 2026, SentaiBrad
 		}
 		onClick("#copy", () => copyReport(buildDebugReport("all"), $("#debug-body"), $("#copy-note")));
 		onClick("#problem-details", () => showView("debug"));
-		onClick("#site-off-settings", () => showView("settings"));		onClick("#problem-report", () => reportProblem(null));
+		const settingsView = buildSettingsView($("#view-settings"));
+		onClick("#site-off-settings", () => {
+			showView("settings");
+			settingsView.show("Sites with their own library marking");
+		});
+		onClick("#problem-report", () => reportProblem(null));
 		onClick("#report", () => reportProblem($("#copy-note")));
-		buildSettingsView($("#view-settings"));
 
 		const panel = {
 			host,
@@ -3944,18 +3956,66 @@ Copyright 2026, SentaiBrad
 		}
 	}
 
-	// Builds the settings view from settingDefinitions, grouped by `group`,
-	// plus the API key field and the data buttons.
+	// Settings tabs, each a list of groups (settingDefinitions' `group`, plus
+	// "Saved data"). Every group is a section that folds; folded sections are
+	// remembered.
+	const settingsTabs = [
+		["Display", ["Panel", "Marking", "Filter", "Links"]],
+		["Stores", ["Region and currency", "Sites with their own library marking"]],
+		["Steam", ["Steam", "Steam Web API (optional)", "Saved data"]],
+	];
+	const settingsFoldsKey = "bh_settings_folds";
+	const settingsFoldedByDefault = ["Steam Web API (optional)"];
+
+	// Builds the settings view from settingDefinitions: a tab bar, then one
+	// page per tab with its groups as folding sections, plus the API key field
+	// and the data buttons. Returns show(group): opens the tab holding that
+	// group and unfolds it.
 	function buildSettingsView(container) {
-		let group = "";
-		for (const definition of settingDefinitions) {
-			if (definition.group !== group) {
-				group = definition.group;
-				const heading = document.createElement("div");
-				heading.className = "group";
-				heading.textContent = group;
-				container.append(heading);
+		const tabBar = document.createElement("div");
+		tabBar.className = "tabs";
+		const body = document.createElement("div");
+		body.className = "settings-body";
+		container.append(tabBar, body);
+		const pages = {};
+		const sections = {};
+		const folds = {...Object.fromEntries(settingsFoldedByDefault.map((group) => [group, true])), ...GM_getValue(settingsFoldsKey, {})};
+		function selectTab(name) {
+			for (const [tab, page] of Object.entries(pages)) page.hidden = tab !== name;
+			for (const button of tabBar.querySelectorAll("button")) button.setAttribute("aria-pressed", String(button.dataset.settingsTab === name));
+			body.scrollTop = 0;
+		}
+		function setFolded(group, folded) {
+			const {head, content} = sections[group];
+			head.setAttribute("aria-expanded", String(!folded));
+			content.hidden = folded;
+			folds[group] = folded;
+			GM_setValue(settingsFoldsKey, folds);
+		}
+		for (const [tab, groups] of settingsTabs) {
+			const button = document.createElement("button");
+			button.textContent = tab;
+			button.dataset.settingsTab = tab;
+			button.addEventListener("click", guard("settings tab", () => selectTab(tab)));
+			tabBar.append(button);
+			const page = document.createElement("div");
+			pages[tab] = page;
+			body.append(page);
+			for (const group of groups) {
+				const head = document.createElement("button");
+				head.className = "group fold-head";
+				head.textContent = group;
+				const content = document.createElement("div");
+				head.addEventListener("click", guard("settings section", () => setFolded(group, !content.hidden)));
+				page.append(head, content);
+				sections[group] = {tab, head, content};
+				setFolded(group, folds[group] === true);
 			}
+		}
+		selectTab(settingsTabs[0][0]);
+		const sectionFor = (group) => sections[group]?.content ?? pages[settingsTabs[0][0]];
+
+		for (const definition of settingDefinitions) {
 			const row = document.createElement("div");
 			row.className = "setting";
 			const label = document.createElement("span");
@@ -4004,7 +4064,7 @@ Copyright 2026, SentaiBrad
 				}
 				row.append(choices);
 			}
-			container.append(row);
+			sectionFor(definition.group).append(row);
 		}
 
 		// The key itself is never shown again after saving, only its last 4 characters.
@@ -4046,11 +4106,8 @@ Copyright 2026, SentaiBrad
 			debugLog.add("settings", "Steam Web API key cleared");
 			thePanel?.update();
 		});
-		container.append(keyInput, keyStatus, keyActions);
+		sectionFor("Steam Web API (optional)").append(keyInput, keyStatus, keyActions);
 
-		const dataHeading = document.createElement("div");
-		dataHeading.className = "group";
-		dataHeading.textContent = "Saved data";
 		const dataActions = document.createElement("div");
 		dataActions.className = "actions";
 		addButton(dataActions, "Refresh Steam data", "Fetch your owned, wishlisted and ignored lists again", () => {
@@ -4081,7 +4138,15 @@ Copyright 2026, SentaiBrad
 		const note = document.createElement("div");
 		note.className = "note";
 		note.textContent = "Nothing uses the API key yet. Switching it clears saved lookups and fetches your Steam data again.";
-		container.append(note, dataHeading, dataActions);
+		sectionFor("Steam Web API (optional)").append(note);
+		sectionFor("Saved data").append(dataActions);
+		return {
+			show(group) {
+				if (!sections[group]) return;
+				selectTab(sections[group].tab);
+				setFolded(group, false);
+			},
+		};
 	}
 
 	function updateSettingsView(container) {
