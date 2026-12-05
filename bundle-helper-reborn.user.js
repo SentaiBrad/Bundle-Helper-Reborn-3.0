@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.95
+// @version         3.0.96
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://gg.deals/*
 // @match           *://isthereanydeal.com/*
@@ -116,6 +116,8 @@ Copyright 2026, SentaiBrad
 		{id: "filter", group: "Filter", label: "Cards to show", type: "choice", default: "all",
 			choices: [["all", "All"], ["hide_owned", "Hide owned"], ["wishlist", "Wishlist only"]],
 			info: "Hides cards on store and bundle listings. Hide owned hides only fully owned cards (green); partly owned, wishlisted, ignored, not owned and unmatched cards stay. Wishlist only keeps wishlisted games and packs with a wishlisted game in them. On Fanatical, Eneba, GameSeal, AllKeyShop and Kinguin listings, cards from the next pages (up to 3) are added so the page stays full; their links work, the shop's buttons on them (add to cart) don't. On Humble's search and \"view all\" lists, its own Load More button is pressed instead (up to 3 times)."},
+		{id: "filter_ignored", group: "Filter", label: "Also hide ignored", type: "switch", default: false,
+			info: "Hides cards for games you've ignored on Steam (gray), with any of the choices above. Wishlist only already hides them."},
 		{id: "filter_count", group: "Filter", label: "Show how many are hidden", type: "switch", default: true,
 			info: "Shows \"12 hidden\" in the panel and its bar while a filter is on, so a short page doesn't look broken."},
 		// Region, currency and state (see "Region, currency and state" below).
@@ -1714,11 +1716,21 @@ Copyright 2026, SentaiBrad
 		return box;
 	}
 
-	function shouldHide(element) {
+	// Whether the filter hides anything: a choice other than All, or "Also
+	// hide ignored".
+	function filterOn() {
+		return getSetting("filter") !== "all" || getSetting("filter_ignored");
+	}
+
+	function hiddenByChoice(element) {
 		const mode = getSetting("filter");
 		if (mode === "hide_owned") return element.classList.contains("bh_owned");
 		if (mode === "wishlist") return !element.classList.contains("bh_wished") && !element.classList.contains("bh_has_wish");
 		return false;
+	}
+
+	function shouldHide(element) {
+		return hiddenByChoice(element) || (getSetting("filter_ignored") && element.classList.contains("bh_ignored"));
 	}
 
 	// Unmatched items found before the cards around them were marked, so not
@@ -1732,6 +1744,7 @@ Copyright 2026, SentaiBrad
 	function filterReason(element) {
 		const mode = getSetting("filter");
 		const state = element.classList.contains("bh_owned") ? "owned" : element.classList.contains("bh_ignored") ? "ignored" : element.classList.contains("bh_nomatch") ? "not found on Steam" : "not owned, not wishlisted";
+		if (!hiddenByChoice(element)) return `${state} (Also hide ignored)`;
 		return mode === "wishlist" ? `${state} (Wishlist only)` : `${state} (Hide owned)`;
 	}
 
@@ -1922,11 +1935,11 @@ Copyright 2026, SentaiBrad
 		if (config?.pages && !config.pages.test(location.pathname)) return;
 		const grid = config && pageFillGrid(config);
 		if (!grid || pageFill.running) return;
-		if (pageFill.url !== location.href || getSetting("filter") === "all") {
+		if (pageFill.url !== location.href || !filterOn()) {
 			const hadAdded = pageFill.added > 0;
 			resetPageFill(config, grid);
 			if (hadAdded) thePanel?.update();
-			if (getSetting("filter") === "all") return;
+			if (!filterOn()) return;
 		}
 		const ownCells = pageFillCells(config, grid);
 		const showing = ownCells.filter((cell) => !cell.classList.contains("bh_filtered")).length;
@@ -3940,8 +3953,9 @@ Copyright 2026, SentaiBrad
 				$("#bar-signin").hidden = !steamLooksSignedOut;
 				$("#signin").hidden = !steamLooksSignedOut;
 				const filterMode = getSetting("filter");
-				const showHidden = filterMode !== "all" && getSetting("filter_count");
-				const hiddenText = `${document.querySelectorAll(".bh_filtered").length} hidden (${filterMode === "wishlist" ? "wishlist only" : "owned"})` +
+				const showHidden = filterOn() && getSetting("filter_count");
+				const hiddenWhat = filterMode === "wishlist" ? "wishlist only" : [filterMode === "hide_owned" && "owned", getSetting("filter_ignored") && "ignored"].filter(Boolean).join(", ");
+				const hiddenText = `${document.querySelectorAll(".bh_filtered").length} hidden (${hiddenWhat})` +
 					(!pageFill.added ? "" : pageFillSites[siteHostname()]?.loadMore ? ` · ${pageFill.cards} more loaded (Load More × ${pageFill.added})` : ` · ${pageFill.cards} added from the next ${pageFill.added === 1 ? "page" : `${pageFill.added} pages`}`);
 				$("#bar-hidden").hidden = !showHidden;
 				$("#bar-hidden").textContent = hiddenText;
@@ -4427,7 +4441,7 @@ Copyright 2026, SentaiBrad
 			value("Steam buttons", count(".bh_steamlink"));
 			const filterTally = {};
 			for (const [element, entry] of filterActions) if (element.isConnected) filterTally[entry.action] = (filterTally[entry.action] ?? 0) + 1;
-			value("Filter setting", getSetting("filter"));
+			value("Filter setting", `${getSetting("filter")}${getSetting("filter_ignored") ? ", also hide ignored" : ""}`);
 			value("Filter results", Object.entries(filterTally).map(([action, n]) => `${action} ${n}`).join("; ") || "nothing checked yet");
 			value("Processed elements", count(".bh_already_processed"));
 			value("Page watchers", activeMutationObservers.length);

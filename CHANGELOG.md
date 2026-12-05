@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.96
+
+- **Also hide ignored.** A new switch in Settings, Display, Filter hides cards for games you've ignored on Steam, together with All or Hide owned (Wishlist only already hides them). Off by default. The panel's hidden count names it ("12 hidden (owned, ignored)"), and the debug report gives "ignored (Also hide ignored)" as the reason.
+
 ## 3.0.95
 
 - **The filter no longer breaks carousels.** Hiding a card inside a carousel (Green Man Gaming's sliders, and the Owl, Swiper, Slick, Splide, Glide, Bootstrap, Embla and Keen carousels other sites use) left blank slides and an empty banner. The filter now leaves cards in a carousel alone. Cards in grids and lists are still hidden as before.
