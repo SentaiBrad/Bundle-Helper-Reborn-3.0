@@ -43,7 +43,7 @@ Updates are picked up automatically from this repository.
 | Humble Bundle | Game title, looked up on Steam | Working on bundle pages, the store and its search lists, and the Humble Choice member page (this month's games) |
 | Fanatical | Fanatical's own product data, which includes Steam IDs, on bundle, pick-and-mix and game pages; game title, looked up on Steam, on the deals page, home page and store listings, with the product's own data when the title isn't enough | Working |
 | Eneba | Game title, looked up on Steam (keys for any launcher or console, checked against your Steam library) | Working on store listings; product pages not yet checked |
-| Green Man Gaming Bundles | Game title, looked up on Steam | Not working: the bundles moved to `greenmangaming.com/bundles`, where the script doesn't run yet |
+| Green Man Gaming | Game title, looked up on Steam | Working on the store (home page, listings, game pages) and bundle pages (`greenmangamingbundles.com`, listed at `greenmangaming.com/bundles`) |
 | AllKeyShop | Game title, looked up on Steam | Working on the catalogue; game pages not yet checked |
 | gg.deals, IsThereAnyDeal | Game title, looked up on Steam | Off by default, since both mark your library themselves; switch each on in Settings ("Sites with their own library marking"). Working on deal lists; game pages not yet checked |
 | Kinguin, Gamivo, Difmark, GameSeal, GameBoost | Game title, looked up on Steam (keys for any launcher or console, checked against your Steam library) | Working on home pages and store listings; product pages not yet checked |

@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.89
+// @version         3.0.90
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://gg.deals/*
 // @match           *://isthereanydeal.com/*
@@ -28,6 +28,8 @@
 // @match           *://www.gameboost.com/*
 // @match           *://gameseal.com/*
 // @match           *://www.gameseal.com/*
+// @match           *://greenmangaming.com/*
+// @match           *://www.greenmangaming.com/*
 // @match           *://greenmangamingbundles.com/*
 // @match           *://www.greenmangamingbundles.com/*
 // @match           *://gamivo.com/*
@@ -3136,6 +3138,44 @@ Copyright 2026, SentaiBrad
 				}
 			}
 			watchAllForChanges("body", processGgDeals, 1000);
+		},
+		"greenmangaming.com": function() {
+			// The store: game cards matched by name. No Steam IDs on the page. The
+			// store mixes several card layouts (carousels, three-up blocks, top-ten
+			// lists), so a card is the largest block around a link to
+			// "/games/<game>/" that holds no other game, named by its name element,
+			// its picture's name or the link text. A game page's own game is marked
+			// on its cover (.img-container, picture named "PDP Game"), named by the h1.
+			document.body.classList.add("bh_basic_style");
+			const gamePath = (link) => {
+				const path = new URL(link.href, location.href).pathname;
+				return /^\/games\/[^/]+\/?$/.test(path) ? path : "";
+			};
+			function cardFor(link, path) {
+				let card = link;
+				for (let up = card.parentElement; up && up !== document.body && !up.querySelector("h1"); up = up.parentElement) {
+					if ([...up.querySelectorAll('a[href*="/games/"]')].some((other) => gamePath(other) && gamePath(other) !== path)) break;
+					card = up;
+				}
+				return card;
+			}
+			function processGmgStore() {
+				const links = [...document.querySelectorAll('a[href*="/games/"]')].filter((link) => !link.closest("header, nav, footer, .bh_already_processed") && gamePath(link) && gamePath(link) !== location.pathname);
+				noteRule("Green Man Gaming game cards (blocks around one /games/ link)", links.length);
+				for (const link of links) {
+					if (link.closest(".bh_already_processed")) continue;
+					const card = cardFor(link, gamePath(link));
+					const img = [...card.querySelectorAll("img[alt]")].find((image) => image.alt.trim() && image.alt !== "PDP Game");
+					const nameElement = [...card.querySelectorAll('.prod-name, [class*="name"], [class*="title"]')].find((el) => el.textContent.trim());
+					const name = (nameElement?.textContent ?? img?.alt ?? link.textContent).trim().replace(/\s+/g, " ");
+					if (!name || isNotAGame(name)) continue;
+					markKeyShopCard(card, img?.closest("picture")?.parentElement ?? img?.parentElement ?? card, name, "Green Man Gaming card name, looked up on Steam");
+				}
+				const title = document.querySelector("h1")?.textContent.trim() ?? "";
+				const cover = document.querySelector('.img-container > img[alt="PDP Game"]')?.parentElement;
+				if (/^\/games\//.test(location.pathname) && title) markGamePageCover(cover, title, "Green Man Gaming page title, looked up on Steam");
+			}
+			watchAllForChanges("body", processGmgStore, 1000);
 		},
 		"greenmangamingbundles.com": function() {
 			// Bundle pages: the bundle's games matched by name, like Humble. No Steam
