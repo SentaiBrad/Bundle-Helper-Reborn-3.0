@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.97
+// @version         3.0.98
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://gg.deals/*
 // @match           *://isthereanydeal.com/*
@@ -2660,6 +2660,69 @@ Copyright 2026, SentaiBrad
 	}
 
 	//////////////////////////////////////////////////
+	// The baseline: the features every site should have, wherever it has that
+	// kind of page. The code differs per site; the features must not.
+	//   lists:    game lists (home, search, categories, deals) marked
+	//   gamePage: the page's own game marked on its visible cover
+	//   bundles:  every game on a bundle page marked
+	//   pageFill: a filtered paged list topped up from the next pages
+	//   region:   region and currency picked from Steam
+	// The filter and the debug report come from the core on every site.
+	// Each site says, per feature: "yes" (a rule exists), "no" (the site has
+	// such pages but no rule yet), "n/a" (it has no such pages) or "?" (not
+	// known yet; to be checked on the live site). pageFill and region are
+	// read from pageFillSites and regionSites, so they can't disagree; a
+	// value here only says why a site without an entry there needs none.
+	// Shown in the debug report's Baseline section, so a missing feature is
+	// listed as missing instead of a page that quietly does nothing.
+
+	const baselineFeatures = [
+		["lists", "Game lists"],
+		["gamePage", "Game page"],
+		["bundles", "Bundle pages"],
+		["pageFill", "Page fill"],
+		["region", "Region and currency"],
+	];
+
+	const siteBaselines = {
+		"allkeyshop.com": {lists: "yes", gamePage: "no", bundles: "n/a"},
+		"difmark.com": {lists: "yes", gamePage: "no", bundles: "n/a", pageFill: "no", region: "?"},
+		"digiphile.co": {lists: "n/a", gamePage: "n/a", bundles: "yes", pageFill: "n/a", region: "?"},
+		"eneba.com": {lists: "yes", gamePage: "yes", bundles: "n/a", region: "no"},
+		"fanatical.com": {lists: "yes", gamePage: "yes", bundles: "yes", region: "no"},
+		"g2a.com": {lists: "?", gamePage: "?", bundles: "?", pageFill: "?", region: "?"},
+		"gameboost.com": {lists: "yes", gamePage: "yes", bundles: "n/a", pageFill: "no", region: "?"},
+		"gameseal.com": {lists: "yes", gamePage: "no", bundles: "n/a"},
+		"gamivo.com": {lists: "yes", gamePage: "no", bundles: "n/a", pageFill: "no"},
+		"gg.deals": {lists: "yes", gamePage: "no", bundles: "n/a", pageFill: "no", region: "n/a"},
+		"greenmangaming.com": {lists: "yes", gamePage: "yes", bundles: "n/a", pageFill: "no", region: "no"},
+		"greenmangamingbundles.com": {lists: "n/a", gamePage: "n/a", bundles: "yes", pageFill: "n/a", region: "?"},
+		"hrkgame.com": {lists: "?", gamePage: "?", bundles: "?", pageFill: "?", region: "?"},
+		"humblebundle.com": {lists: "yes", gamePage: "no", bundles: "yes", region: "?"},
+		"indiegala.com": {lists: "yes", gamePage: "yes", bundles: "yes", pageFill: "no", region: "?"},
+		"isthereanydeal.com": {lists: "yes", gamePage: "no", bundles: "n/a", pageFill: "no", region: "n/a"},
+		"itch.io": {lists: "yes", gamePage: "no", bundles: "?", pageFill: "no", region: "n/a"},
+		"kinguin.net": {lists: "yes", gamePage: "no", bundles: "?", region: "no"},
+		"sgtools.info": {lists: "yes", gamePage: "n/a", bundles: "n/a", pageFill: "n/a", region: "n/a"},
+		"steamdb.info": {lists: "?", gamePage: "n/a", bundles: "n/a", pageFill: "n/a", region: "n/a"},
+		"steamgifts.com": {lists: "?", gamePage: "n/a", bundles: "n/a", pageFill: "n/a", region: "n/a"},
+		"steamground.com": {lists: "no", gamePage: "yes", bundles: "?", pageFill: "?", region: "?"},
+		"tiltify.com": {lists: "?", gamePage: "n/a", bundles: "?", pageFill: "n/a", region: "n/a"},
+	};
+
+	// One site's baseline, pageFill and region read from their own tables.
+	function siteBaseline(host) {
+		const declared = siteBaselines[host] ?? {};
+		const status = {};
+		for (const [feature] of baselineFeatures) status[feature] = declared[feature] ?? "?";
+		if (pageFillSites[host]) status.pageFill = "yes";
+		else if (status.pageFill === "yes") status.pageFill = "no";
+		if (regionSites[host]) status.region = "yes";
+		else if (status.region === "yes") status.region = "no";
+		return status;
+	}
+
+	//////////////////////////////////////////////////
 	// Site handlers, by host. Each starts with a note on the pages it covers.
 
 	const siteMapping = {
@@ -4460,6 +4523,25 @@ Copyright 2026, SentaiBrad
 				value("Fanatical data fallback", debugState.fanatical_data_fallback);
 			}
 			value("Errors this page", debugLog.count("error"));
+
+			section("Baseline (features every site should have)");
+			const host = debugState.site_handler;
+			if (!host) {
+				lines.push("(no site handler on this page)");
+			} else {
+				if (!siteBaselines[host]) value("Declared", "NOT DECLARED for this site: every feature unknown");
+				const status = siteBaseline(host);
+				const words = {yes: "yes", no: "MISSING (the site needs it, no rule yet)", "n/a": "n/a (not needed on this site)", "?": "not known yet"};
+				const onPage = {
+					lists: `${count(".bh_already_processed:not(.bh_game_page)")} items marked on this page`,
+					gamePage: `${count(".bh_game_page")} game page covers marked on this page`,
+					pageFill: pageFill.added ? `${pageFill.cards} cards added on this page` : "",
+				};
+				for (const [feature, label] of baselineFeatures) {
+					value(label, [words[status[feature]] ?? status[feature], status[feature] === "yes" ? onPage[feature] : ""].filter(Boolean).join("; "));
+				}
+				value("Filter", "yes (core, every site)");
+			}
 
 			section("Errors");
 			errorRecords.forEach((record, i) => {

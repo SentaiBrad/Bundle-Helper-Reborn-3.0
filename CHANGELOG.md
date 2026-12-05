@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.98
+
+- **Every site's features, listed in the debug report.** Each site now declares which of the common features it has: game lists, game pages, bundle pages, page fill, and region and currency. The debug report's new Baseline section shows each one as yes (with what was found on this page), MISSING, not needed, or not known yet, so a missing feature shows up as missing instead of a page that does nothing. Nothing is marked differently yet; this is the list the missing features will be added from.
+
 ## 3.0.97
 
 - **Green Man Gaming game pages are marked where you can see them.** The page has two copies of the cover, one for phones and one for wider screens, and only the phone copy (hidden on a computer) was marked. Both are marked now.
