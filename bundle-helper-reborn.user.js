@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.91
+// @version         3.0.92
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://gg.deals/*
 // @match           *://isthereanydeal.com/*
@@ -957,6 +957,28 @@ Copyright 2026, SentaiBrad
 	function writeSavedLookups(entries) {
 		savedLookups = entries;
 		GM_setValue(savedLookupsKey, {version: savedLookupsVersion, entries});
+	}
+
+	// Saves the Steam lists and the saved lookups as a JSON file in the
+	// browser's downloads, for a test setup to load. Never the API key,
+	// settings or region.
+	function exportSteamData() {
+		const data = {
+			exported: new Date().toISOString(),
+			scriptVersion: GM_info.script.version,
+			steamData: GM_getValue(steamDataKey, null),
+			steamDataTime: GM_getValue(steamDataTimeKey, 0),
+			savedLookups: {version: savedLookupsVersion, entries: readSavedLookups()},
+		};
+		const url = URL.createObjectURL(new Blob([JSON.stringify(data)], {type: "application/json"}));
+		const link = document.createElement("a");
+		link.href = url;
+		link.download = `bundle-helper-steam-data-${data.exported.slice(0, 10)}.json`;
+		document.body.appendChild(link);
+		link.click();
+		link.remove();
+		setTimeout(() => URL.revokeObjectURL(url), 10000);
+		debugLog.add("settings", `Steam data exported: ${data.steamData?.rgOwnedApps?.length ?? 0} owned apps, ${Object.keys(data.savedLookups.entries).length} saved lookups`);
 	}
 
 	function saveLookup(key, entry) {
@@ -4031,6 +4053,9 @@ Copyright 2026, SentaiBrad
 			clearTimeout(clearTimer);
 			clearSavedLookups();
 			location.reload();
+		});
+		addButton(dataActions, "Export Steam data", "Save your owned, wishlisted and ignored lists and the saved lookups as a file (never the API key)", () => {
+			exportSteamData();
 		});
 		const note = document.createElement("div");
 		note.className = "note";

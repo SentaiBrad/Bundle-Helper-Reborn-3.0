@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.92
+
+- **Export Steam data** (Settings › Saved data): saves your owned, wishlisted and ignored lists and the saved title lookups as a JSON file in your downloads, for testing the script offline. The file never includes the API key, your settings or your region. It's made in your browser and goes nowhere else.
+
 ## 3.0.91
 
 - **Green Man Gaming top-ten lists fixed.** In the Bestsellers and Most Wishlisted lists, the frame, label and Steam button covered each whole row, hiding the game's name and price. They now go on the row's thumbnail only, and the Steam button keeps its normal size there (the lists' own link style stretched it into a bar).
