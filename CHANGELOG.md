@@ -2,9 +2,9 @@
 
 ## 3.0.95
 
-- **The filter no longer breaks carousels.** Hiding a card inside a carousel (Green Man Gaming's sliders, and the Owl, Swiper, Slick, Splide, Glide, Bootstrap, Embla and Keen carousels other sites use) left blank slides and an empty banner. Cards in a carousel are now faded instead, so the slides keep their places; a banner that shows one big slide at a time is left alone. Cards in grids and lists are still hidden as before.
+- **The filter no longer breaks carousels.** Hiding a card inside a carousel (Green Man Gaming's sliders, and the Owl, Swiper, Slick, Splide, Glide, Bootstrap, Embla and Keen carousels other sites use) left blank slides and an empty banner. The filter now leaves cards in a carousel alone. Cards in grids and lists are still hidden as before.
 - **Settings don't jump around.** The settings area keeps one height on every tab, so switching tabs or folding a section no longer moves the tabs and headings. Every section starts open; only sections you fold stay folded.
-- **The debug report shows what the filter did.** The overview gives the filter setting and how many items were hidden, faded in a carousel, left alone in a banner or shown. The Items tab (and Copy all) lists each item with what the filter did, why (for example "not owned, not wishlisted (Wishlist only)"), and which element was hidden or faded.
+- **The debug report shows what the filter did.** The overview gives the filter setting and how many items were hidden, left alone in a carousel or shown. The Items tab (and Copy all) lists each item with what the filter did, why (for example "not owned, not wishlisted (Wishlist only)"), and which element was hidden or faded.
 
 ## 3.0.94
 

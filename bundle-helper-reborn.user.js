@@ -1754,15 +1754,12 @@ Copyright 2026, SentaiBrad
 		unsureItems.delete(element);
 		const box = filterBox(element);
 		// A carousel places its slides itself, so a removed slide leaves a blank
-		// gap: a card in one is faded out instead (bh_filtered_dim). A banner
-		// carousel showing one big slide at a time (wider than half the
-		// carousel) is left alone: a faded banner only looks broken.
+		// gap: cards in a carousel are never filtered.
 		const track = box.closest(carouselSelector);
-		const banner = track && box.getBoundingClientRect().width > 0.5 * (track.parentElement?.getBoundingClientRect().width ?? Infinity);
-		const hide = !banner && shouldHide(element);
-		const css = track ? "bh_filtered_dim" : "bh_filtered";
+		const hide = !track && shouldHide(element);
+		const css = "bh_filtered";
 		filterActions.set(element, {
-			action: banner ? "banner slide, left alone" : !hide ? "shown" : track ? "faded (in a carousel)" : "hidden",
+			action: track ? "in a carousel, left alone" : hide ? "hidden" : "shown",
 			why: hide ? filterReason(element) : "",
 			box: [box.tagName.toLowerCase(), ...[...box.classList].filter((name) => !name.startsWith("bh_")).slice(0, 2)].join("."),
 		});
@@ -3944,7 +3941,7 @@ Copyright 2026, SentaiBrad
 				$("#signin").hidden = !steamLooksSignedOut;
 				const filterMode = getSetting("filter");
 				const showHidden = filterMode !== "all" && getSetting("filter_count");
-				const hiddenText = `${document.querySelectorAll(".bh_filtered, .bh_filtered_dim").length} hidden (${filterMode === "wishlist" ? "wishlist only" : "owned"})` +
+				const hiddenText = `${document.querySelectorAll(".bh_filtered").length} hidden (${filterMode === "wishlist" ? "wishlist only" : "owned"})` +
 					(!pageFill.added ? "" : pageFillSites[siteHostname()]?.loadMore ? ` · ${pageFill.cards} more loaded (Load More × ${pageFill.added})` : ` · ${pageFill.cards} added from the next ${pageFill.added === 1 ? "page" : `${pageFill.added} pages`}`);
 				$("#bar-hidden").hidden = !showHidden;
 				$("#bar-hidden").textContent = hiddenText;
@@ -4565,15 +4562,6 @@ Copyright 2026, SentaiBrad
 			/* Cards hidden by the filter (filterCard). */
 			.bh_filtered {
 				display: none !important;
-			}
-			/* In a carousel: faded instead, so the slides keep their places. */
-			.bh_filtered_dim {
-				opacity: 0.15 !important;
-				filter: grayscale(1) !important;
-				transition: opacity 0.15s;
-			}
-			.bh_filtered_dim:hover {
-				opacity: 0.6 !important;
 			}
 
 			/* Marking: a colored outline on the item (cards get a frame and label
