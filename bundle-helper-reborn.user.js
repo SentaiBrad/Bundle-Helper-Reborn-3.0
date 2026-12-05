@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.96
+// @version         3.0.97
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://gg.deals/*
 // @match           *://isthereanydeal.com/*
@@ -3271,7 +3271,7 @@ Copyright 2026, SentaiBrad
 				return box;
 			}
 			function processGmgStore() {
-				const links = [...document.querySelectorAll('a[href*="/games/"]')].filter((link) => !link.closest("header, nav, footer, .bh_already_processed") && gamePath(link) && gamePath(link) !== location.pathname);
+				const links = [...document.querySelectorAll('a[href*="/games/"]')].filter((link) => !link.closest("header, nav, footer, .bh_already_processed, #edition-list, .prod-edition-selector") && gamePath(link) && gamePath(link) !== location.pathname);
 				noteRule("Green Man Gaming game cards (blocks around one /games/ link)", links.length);
 				for (const link of links) {
 					if (link.closest(".bh_already_processed")) continue;
@@ -3290,8 +3290,11 @@ Copyright 2026, SentaiBrad
 					markKeyShopCard(card, cover, name, "Green Man Gaming card name, looked up on Steam");
 				}
 				const title = document.querySelector("h1")?.textContent.trim() ?? "";
-				const cover = document.querySelector('.img-container > img[alt="PDP Game"]')?.parentElement;
-				if (/^\/games\//.test(location.pathname) && title) markGamePageCover(cover, title, "Green Man Gaming page title, looked up on Steam");
+				// The page has two copies of the cover, one shown on phones and one on
+				// wider screens; both are marked.
+				if (/^\/games\//.test(location.pathname) && title) {
+					for (const img of document.querySelectorAll('.img-container > img[alt="PDP Game"]')) markGamePageCover(img.parentElement, title, "Green Man Gaming page title, looked up on Steam");
+				}
 			}
 			watchAllForChanges("body", processGmgStore, 1000);
 		},

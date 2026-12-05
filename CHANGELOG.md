@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.97
+
+- **Green Man Gaming game pages are marked where you can see them.** The page has two copies of the cover, one for phones and one for wider screens, and only the phone copy (hidden on a computer) was marked. Both are marked now.
+- **Green Man Gaming's edition switcher is left alone.** The "Deluxe Edition" button on a game page was looked up on Steam as a game called "Deluxe Edition".
+
 ## 3.0.96
 
 - **Also hide ignored.** A new switch in Settings, Display, Filter hides cards for games you've ignored on Steam, together with All or Hide owned (Wishlist only already hides them). Off by default. The panel's hidden count names it ("12 hidden (owned, ignored)"), and the debug report gives "ignored (Also hide ignored)" as the reason.
