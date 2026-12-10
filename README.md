@@ -54,7 +54,8 @@ Updates are picked up automatically from this repository.
 | SteamGround | Steam links on the page | Working on game pages; the home page's game list isn't marked |
 | SteamDB | Steam links on the page | Working on the sales page; other pages not yet checked |
 | SteamGifts | Steam links, images or IDs on the page | Carried over from 2.x, not yet checked in 3.0 (its bot check stopped testing) |
-| Tiltify, HRK Game, G2A | Steam links on the page | Not working; to be checked and rewritten |
+| HRK Game | Game title, looked up on Steam (keys for any launcher or console, checked against your Steam library) | Working on product pages and their recommended and other-edition cards; store listings not yet checked |
+| Tiltify, G2A | Steam links on the page | Not working; to be checked and rewritten |
 
 ## The corner panel
 

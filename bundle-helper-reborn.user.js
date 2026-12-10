@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.100
+// @version         3.0.101
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://gg.deals/*
 // @match           *://isthereanydeal.com/*
@@ -2742,7 +2742,7 @@ Copyright 2026, SentaiBrad
 		"gg.deals": {lists: "yes", gamePage: "yes", bundles: "n/a", pageFill: "no", region: "n/a"},
 		"greenmangaming.com": {lists: "yes", gamePage: "yes", bundles: "n/a", pageFill: "no", region: "no"},
 		"greenmangamingbundles.com": {lists: "n/a", gamePage: "n/a", bundles: "yes", pageFill: "n/a", region: "?"},
-		"hrkgame.com": {lists: "?", gamePage: "?", bundles: "?", pageFill: "?", region: "?"},
+		"hrkgame.com": {lists: "yes", gamePage: "yes", bundles: "?", pageFill: "?", region: "?"},
 		"humblebundle.com": {lists: "yes", gamePage: "yes", bundles: "yes", region: "?"},
 		"indiegala.com": {lists: "yes", gamePage: "yes", bundles: "yes", pageFill: "no", region: "?"},
 		"isthereanydeal.com": {lists: "yes", gamePage: "yes", bundles: "n/a", pageFill: "no", region: "n/a"},
@@ -3463,11 +3463,42 @@ Copyright 2026, SentaiBrad
 			watchAllForChanges("body", processGmgBundle, 1000);
 		},
 		"hrkgame.com": function() {
-			// Steam links in product cards (guessed selectors, never checked live).
+			// Product pages (the game on its sidebar cover) and their card rows
+			// (recommendations, other editions): matched by name. HRK has no
+			// Steam IDs for its products; the ones on its pages are trailer
+			// videos'. Built from saved copies of its pages, since HRK's
+			// security check turns automated browsers away.
 			document.body.classList.add("bh_basic_style");
-			watchAllForChanges("body", () =>
-				markBySteamHref("body", ".product-item, article, li")
-			, 1000);
+			// A heading can end with the platform ("The Legend of Zelda: Ocarina
+			// of Time Nintendo Switch 2") or a region ("Bus Simulator 16
+			// EUROPE"); card titles can have the kind of key ("Raft Steam
+			// Altergift EUROPE") or the launcher alone, in capitals ("Red Dead
+			// Redemption 2 ROCKSTAR").
+			const hrkPlatform = /\s+(Nintendo Switch 2|Nintendo Switch|Switch 2|Xbox Series X\|S|Xbox Series|Xbox One|PS5|PS4)$/i;
+			const hrkLauncher = /\s+(ROCKSTAR|STEAM|GOG|EPIC|UBISOFT|EA APP|ORIGIN|UPLAY)$/;
+			function hrkGameName(title) {
+				const plain = title.replace(/\s+/g, " ").trim().replace(hrkPlatform, "").replace(hrkLauncher, "");
+				const name = keyTypeGameName(plain) || withoutRegions(plain);
+				return isNotAGame(name) ? "" : name;
+			}
+			// Card pictures are named "Buy <product> for <platform>".
+			const pictureName = (img) => img?.alt.match(/^Buy (.+) for .+$/)?.[1] ?? "";
+			const cardSelector = "a.pcard, a.relcard";
+			function processHrk() {
+				noteRule("HRK product cards (a.pcard, a.relcard)", document.querySelectorAll(cardSelector).length);
+				for (const card of document.querySelectorAll("a.pcard:not(.bh_already_processed), a.relcard:not(.bh_already_processed)")) {
+					const cover = card.querySelector(".pcard__media, .relcard__media");
+					const name = hrkGameName(card.querySelector(".pcard__title")?.textContent ?? pictureName(cover?.querySelector("img[alt]")));
+					if (!cover || !name) continue;
+					markKeyShopCard(card, cover, name, "HRK card title, looked up on Steam");
+				}
+				// A product page: the name in its heading, marked on the sidebar cover.
+				if (location.pathname.includes("/product/")) {
+					const name = hrkGameName(document.querySelector("h1.main_title")?.textContent ?? "");
+					if (name) markGamePageCover(document.querySelector(".sidebar_container .panel_image"), name, "HRK page title, looked up on Steam");
+				}
+			}
+			watchAllForChanges("body", processHrk, 1000);
 		},
 		"humblebundle.com": function() {
 			// Bundle pages and the Humble Choice member page: cards matched by title.

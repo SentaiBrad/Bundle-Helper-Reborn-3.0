@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.101
+
+- **HRK marks games again.** Its rule looked for Steam links, which HRK doesn't have, so nothing showed. Product pages now mark their game on the sidebar cover, and the recommended and other-edition cards are marked too, all looked up on Steam by name (platform, region and launcher taken off: "… Nintendo Switch 2", "… EUROPE", "… ROCKSTAR").
+
 ## 3.0.100
 
 - **The script runs only in the page itself, never inside a site's frames** (@noframes). A site's own frames, such as the purchase box on Kinguin's product pages, got a second Bundle Helper panel and their own lookups and marking.
