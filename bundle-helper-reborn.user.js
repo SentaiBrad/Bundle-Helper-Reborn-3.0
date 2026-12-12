@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.106
+// @version         3.0.107
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://gg.deals/*
 // @match           *://isthereanydeal.com/*
@@ -150,7 +150,10 @@ Copyright 2026, SentaiBrad
 		{id: "site_isthereanydeal", group: "Sites with their own library marking", label: "Mark games on IsThereAnyDeal", type: "switch", default: false, site: "isthereanydeal.com",
 			info: "IsThereAnyDeal has its own collection, waitlist and ignore marking, so Bundle Helper leaves it alone unless this is on."},
 		{id: "use_api_key", group: "Steam Web API (optional)", label: "Use my API key", type: "switch", default: false},
-		{id: "redeemer", group: "Steam key redeemer", label: "Redeem buttons for Steam keys", type: "switch", default: false,
+		// Was "redeemer", off by default, before 3.0.107. Changing any setting
+		// saves them all, so most people have that "off" saved without having
+		// chosen it: the new id leaves it behind.
+		{id: "redeem_keys", group: "Steam key redeemer", label: "Redeem buttons for Steam keys", type: "switch", default: true,
 			info: "On Fanatical's order pages and Humble's library pages, puts a Redeem button and a Copy button (the game's name and the key, on two lines) by each revealed Steam key, and a Redeem all button when there are two or more. Keys go straight to Steam's own activation, signed in as you at store.steampowered.com in this browser, and Steam's answer shows by the key. Keys you haven't revealed are left alone. Steam allows about 10 failed tries an hour, then refuses keys for an hour; the buttons wait that out. Keys are never saved."},
 	];
 
@@ -2708,7 +2711,7 @@ Copyright 2026, SentaiBrad
 	}
 
 	//////////////////////////////////////////////////
-	// Steam key redeemer (setting "redeemer", off unless switched on)
+	// Steam key redeemer (setting "redeem_keys", on unless switched off)
 	//
 	// On a store's key pages, a Redeem button by each revealed Steam key and a
 	// Redeem all button for the page. Keys go to Steam's own activation
@@ -2887,7 +2890,7 @@ Copyright 2026, SentaiBrad
 	let redeemRechecks = 0;
 	// `rowClass`: an extra class on each key's row, for a site's own spacing.
 	function addRedeemButtons(keys, allAfter, rowClass = "") {
-		if (!getSetting("redeemer")) return;
+		if (!getSetting("redeem_keys")) return;
 		addRedeemerStyle();
 		let waiting = false;
 		for (const {key, after, name = ""} of keys) {
@@ -3003,7 +3006,7 @@ Copyright 2026, SentaiBrad
 
 	// The setting switched on or off on an open page.
 	function applyRedeemerSetting() {
-		if (getSetting("redeemer")) {
+		if (getSetting("redeem_keys")) {
 			redeemerRescan?.();
 			return;
 		}
@@ -3521,12 +3524,12 @@ Copyright 2026, SentaiBrad
 			watchAllForChanges("body", scanPage, 2000);
 
 			// Order pages ("/orders/<id>"): Redeem buttons for revealed Steam keys
-			// (setting "redeemer"). Each item's revealed key is in a read-only
+			// (setting "redeem_keys"). Each item's revealed key is in a read-only
 			// field; Steam keys are the ones Fanatical links to Steam's
 			// activation page. A key revealed while the page is open gets its
 			// button on the next scan.
 			function processFanaticalKeys() {
-				if (!getSetting("redeemer") || !/\/orders\/[^/]+/.test(location.pathname)) return;
+				if (!getSetting("redeem_keys") || !/\/orders\/[^/]+/.test(location.pathname)) return;
 				// The key comes from the "Redeem on Steam" link (registerkey?key=…),
 				// else from the field. A key revealed while the page is open can
 				// be filled in after its box appears, with no change the page
@@ -3922,13 +3925,13 @@ Copyright 2026, SentaiBrad
 			}
 
 			// A library item ("/home/library/content/<id>"): Redeem buttons for
-			// its revealed Steam keys (setting "redeemer"). The page has no
+			// its revealed Steam keys (setting "redeem_keys"). The page has no
 			// lasting class names; a key's row is the one with Humble's platform
 			// icons marked "Steam" and a button showing the key (it copies it).
 			// Keys not revealed yet show a reveal button instead, and get none.
 			function processLibraryKeys() {
 				if (document.readyState !== "complete") return;
-				if (!getSetting("redeemer") || !location.pathname.startsWith("/home/library/content/")) return;
+				if (!getSetting("redeem_keys") || !location.pathname.startsWith("/home/library/content/")) return;
 				const keys = [];
 				for (const icons of document.querySelectorAll('main [data-testid="platform-icons"]')) {
 					if (!icons.querySelector('[aria-label="Steam"]')) continue;
