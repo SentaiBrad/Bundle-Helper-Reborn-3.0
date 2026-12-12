@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.102
+
+- **Steam key redeemer, starting with Fanatical** (Settings → Stores → Steam key redeemer, off unless switched on). On Fanatical's order pages, a Redeem button by each revealed Steam key and a Redeem all button on the order send keys straight to Steam's activation, signed in as you, one at a time, with Steam's answer by each key (redeemed, already owned, invalid, used on another account, region locked, needs the base game). Keys not revealed yet are left alone, and GOG and other non-Steam keys get no button. When Steam says there have been too many tries, redeeming stops and the buttons wait out the hour. Keys are never saved; the debug log shows only their last 5 characters.
+
 ## 3.0.101
 
 - **HRK marks games again.** Its rule looked for Steam links, which HRK doesn't have, so nothing showed. Product pages now mark their game on the sidebar cover, and the recommended and other-edition cards are marked too, all looked up on Steam by name (platform, region and launcher taken off: "… Nintendo Switch 2", "… EUROPE", "… ROCKSTAR").

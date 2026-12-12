@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.101
+// @version         3.0.102
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://gg.deals/*
 // @match           *://isthereanydeal.com/*
@@ -150,6 +150,8 @@ Copyright 2026, SentaiBrad
 		{id: "site_isthereanydeal", group: "Sites with their own library marking", label: "Mark games on IsThereAnyDeal", type: "switch", default: false, site: "isthereanydeal.com",
 			info: "IsThereAnyDeal has its own collection, waitlist and ignore marking, so Bundle Helper leaves it alone unless this is on."},
 		{id: "use_api_key", group: "Steam Web API (optional)", label: "Use my API key", type: "switch", default: false},
+		{id: "redeemer", group: "Steam key redeemer", label: "Redeem buttons for Steam keys", type: "switch", default: false,
+			info: "On Fanatical's order pages, puts a Redeem button by each revealed Steam key and a Redeem all button on the order. Keys go straight to Steam's own activation, signed in as you at store.steampowered.com in this browser, and Steam's answer shows by the key. Keys you haven't revealed are left alone. Steam allows about 10 failed tries an hour, then refuses keys for an hour; the buttons wait that out. Keys are never saved."},
 	];
 
 	// Text scale for each panel size. "auto" picks one from the window width
@@ -211,6 +213,7 @@ Copyright 2026, SentaiBrad
 	// Page-wide effects of the settings; the panel applies its own on update.
 	function applySettings() {
 		document.documentElement.classList.toggle("bh_no_card_labels", !getSetting("card_labels"));
+		applyRedeemerSetting();
 		filterAllCards();
 		thePanel?.applyLayout();
 		thePanel?.update();
@@ -389,7 +392,7 @@ Copyright 2026, SentaiBrad
 	const debugLog = {
 		max_entries: 300,
 		entries: [],
-		// category: "steam", "lookup", "site" or "error"
+		// category: "steam", "lookup", "site", "redeem" or "error"
 		add(category, message) {
 			this.entries.push({time: new Date(), category, message});
 			if (this.entries.length > this.max_entries) this.entries.shift();
@@ -2705,6 +2708,254 @@ Copyright 2026, SentaiBrad
 	}
 
 	//////////////////////////////////////////////////
+	// Steam key redeemer (setting "redeemer", off unless switched on)
+	//
+	// On a store's key pages, a Redeem button by each revealed Steam key and a
+	// Redeem all button for the page. Keys go to Steam's own activation
+	// (account/ajaxregisterkey), signed in as the user in this browser, one at
+	// a time; Steam's answer shows by the key. Keys the store hasn't revealed
+	// are never revealed. Keys are never saved, and the debug log shows only
+	// their last 5 characters. Steam allows about 10 failed tries an hour and
+	// then refuses every key for about an hour: the buttons wait that out.
+	// Each site's handler hands its keys to addRedeemButtons and its rescan to
+	// redeemerRescan.
+
+	const steamKeyPattern = /^[A-Z0-9]{5}(-[A-Z0-9]{5}){2,4}$/;
+	const redeemBlockedKey = "bh_redeem_blocked_until";
+	const redeemBlockSeconds = 60 * 60;
+	let redeemerRescan = null;
+	let steamSessionId = null;
+	let redeemQueue = Promise.resolve();
+
+	// Steam's answers (purchase_result_details) that aren't a success.
+	const redeemResults = {
+		9: ["owned", "Already on your Steam account"],
+		13: ["error", "Not available in your Steam account's region"],
+		14: ["error", "Steam says the key isn't valid"],
+		15: ["error", "Already redeemed on another Steam account"],
+		24: ["error", "Needs the base game on your account first"],
+		36: ["error", "A PlayStation 3 key: redeemed through PlayStation Network"],
+		50: ["error", "A Steam wallet code: redeem it on Steam's wallet page"],
+		53: ["wait", "Too many tries: Steam refuses keys for about an hour"],
+	};
+
+	const keyEnd = (key) => "…" + key.slice(-5);
+
+	function redeemBlockedFor() {
+		return Math.max(0, GM_getValue(redeemBlockedKey, 0) - getUnixTimestamp());
+	}
+
+	// The session ID from Steam's "Activate a Product" page, which Steam needs
+	// with a key. Signed out, Steam sends its login page instead: null.
+	function fetchSteamSessionId() {
+		return new Promise((resolve) => {
+			GM_xmlhttpRequest({
+				method: "GET",
+				url: "https://store.steampowered.com/account/registerkey",
+				timeout: steamRequestTimeoutMs,
+				onload: (response) => resolve(response.status === 200 ? response.responseText.match(/g_sessionID\s*=\s*"([0-9a-f]+)"/i)?.[1] ?? null : null),
+				onerror: () => resolve(null),
+				ontimeout: () => resolve(null),
+				onabort: () => resolve(null),
+			});
+		});
+	}
+
+	// Sends one key to Steam: {state, text}, state "done", "owned", "error"
+	// or "wait".
+	function sendKeyToSteam(key, sessionId) {
+		return new Promise((resolve) => {
+			const failed = (why) => resolve({state: "error", text: `Steam didn't answer (${why}); try again`});
+			GM_xmlhttpRequest({
+				method: "POST",
+				url: "https://store.steampowered.com/account/ajaxregisterkey/",
+				headers: {"Content-Type": "application/x-www-form-urlencoded; charset=UTF-8"},
+				data: `product_key=${encodeURIComponent(key)}&sessionid=${encodeURIComponent(sessionId)}`,
+				timeout: steamRequestTimeoutMs,
+				onload: (response) => {
+					let data = null;
+					try { data = typeof response.response === "object" && response.response ? response.response : JSON.parse(response.responseText); } catch { data = null; }
+					if (response.status !== 200 || !data) {
+						resolve({state: "session", text: ""});
+						return;
+					}
+					if (data.success === 1) {
+						const names = (data.purchase_receipt_info?.line_items ?? []).map((item) => item.line_item_description).filter(Boolean);
+						resolve({state: "done", text: `Redeemed${names.length ? ": " + names.join(", ") : ""}`});
+						return;
+					}
+					const code = data.purchase_result_details;
+					const [state, text] = redeemResults[code] ?? ["error", `Steam couldn't redeem it (code ${code ?? "none"})`];
+					resolve({state, text});
+				},
+				onerror: () => failed("network error"),
+				ontimeout: () => failed("timed out"),
+				onabort: () => failed("stopped"),
+			});
+		});
+	}
+
+	// Redeems one key, queued behind any other: {state, text}.
+	function redeemKey(key) {
+		const run = async () => {
+			const wait = redeemBlockedFor();
+			if (wait) return {state: "wait", text: `Steam refuses keys for now; try again in ${Math.ceil(wait / 60)} min`};
+			for (let attempt = 0; attempt < 2; attempt++) {
+				steamSessionId ??= await fetchSteamSessionId();
+				if (!steamSessionId) return {state: "error", text: "Sign in at store.steampowered.com in this browser first"};
+				const result = await sendKeyToSteam(key, steamSessionId);
+				if (result.state === "session") {
+					// An old session ID: fetched again, once.
+					steamSessionId = null;
+					continue;
+				}
+				if (result.state === "wait") GM_setValue(redeemBlockedKey, getUnixTimestamp() + redeemBlockSeconds);
+				debugLog.add("redeem", `${keyEnd(key)}: ${result.text}`);
+				return result;
+			}
+			return {state: "error", text: "Steam turned the request down; reload the page and try again"};
+		};
+		const result = redeemQueue.then(run);
+		redeemQueue = result.catch(() => {});
+		return result;
+	}
+
+	let redeemerStyled = false;
+	function addRedeemerStyle() {
+		if (redeemerStyled) return;
+		redeemerStyled = true;
+		GM_addStyle(`
+			.bh_redeem { display: flex; align-items: center; gap: 8px; margin-top: 6px; font: 13px/1.3 Arial, sans-serif; }
+			.bh_redeem_all { margin: 8px 0 12px; }
+			.bh_redeem button {
+				border: 0; border-radius: 3px; padding: 5px 12px; cursor: pointer;
+				background: #1a9fff; color: #fff; font: bold 13px Arial, sans-serif;
+			}
+			.bh_redeem button:disabled { opacity: 0.6; cursor: default; }
+			.bh_redeem_status[data-state="done"], .bh_redeem_status[data-state="owned"] { color: #5ba32b; }
+			.bh_redeem_status[data-state="error"] { color: #e5534b; }
+			.bh_redeem_status[data-state="wait"] { color: #d2a300; }
+		`);
+	}
+
+	function showRedeemResult(entry, result) {
+		entry.status.textContent = result.text;
+		entry.status.dataset.state = result.state;
+		entry.done = result.state === "done" || result.state === "owned";
+		entry.button.disabled = entry.done;
+		entry.button.textContent = {done: "Redeemed", owned: "Owned"}[result.state] ?? "Redeem";
+	}
+
+	async function redeemEntry(entry) {
+		entry.button.disabled = true;
+		entry.status.textContent = "Sending to Steam…";
+		entry.status.dataset.state = "";
+		showRedeemResult(entry, await redeemKey(entry.key));
+	}
+
+	// Adds the buttons. `keys`: [{key, after}] with `after` the element the
+	// key's Redeem button goes after; `allAfter`: where Redeem all goes. Keys
+	// already given a button are skipped, so a site can call it on every scan.
+	const redeemEntries = new Map();
+	function addRedeemButtons(keys, allAfter) {
+		if (!getSetting("redeemer")) return;
+		addRedeemerStyle();
+		for (const {key, after} of keys) {
+			const cleanKey = key.trim().toUpperCase();
+			if (!steamKeyPattern.test(cleanKey) || after.nextElementSibling?.classList.contains("bh_redeem")) continue;
+			const row = document.createElement("div");
+			row.className = "bh_redeem";
+			const button = document.createElement("button");
+			button.type = "button";
+			button.textContent = "Redeem";
+			button.title = "Redeem this key on your Steam account (Bundle Helper)";
+			const status = document.createElement("span");
+			status.className = "bh_redeem_status";
+			row.append(button, status);
+			after.after(row);
+			const entry = {key: cleanKey, button, status, done: false};
+			redeemEntries.set(row, entry);
+			button.addEventListener("click", (event) => {
+				event.preventDefault();
+				event.stopPropagation();
+				redeemEntry(entry);
+			});
+		}
+		for (const row of redeemEntries.keys()) if (!row.isConnected) redeemEntries.delete(row);
+		const count = redeemEntries.size;
+		let all = document.querySelector(".bh_redeem_all");
+		if (!count || !allAfter) {
+			all?.remove();
+			return;
+		}
+		if (!all) {
+			all = document.createElement("div");
+			all.className = "bh_redeem bh_redeem_all";
+			const button = document.createElement("button");
+			button.type = "button";
+			const status = document.createElement("span");
+			status.className = "bh_redeem_status";
+			all.append(button, status);
+			button.addEventListener("click", (event) => {
+				event.preventDefault();
+				redeemAll(button, status);
+			});
+		}
+		if (allAfter.nextElementSibling !== all) allAfter.after(all);
+		const left = [...redeemEntries.values()].filter((entry) => !entry.done).length;
+		const allButton = all.querySelector("button");
+		// Changed only when different: the site's page watcher sees every
+		// change, and an unchanged label mustn't set it off again.
+		const label = `Redeem all revealed keys (${left})`;
+		if (!allButton.dataset.busy && allButton.textContent !== label) {
+			allButton.textContent = label;
+			allButton.disabled = !left;
+		}
+	}
+
+	async function redeemAll(button, status) {
+		const entries = [...redeemEntries.values()].filter((entry) => !entry.done);
+		if (!entries.length) return;
+		if (!window.confirm(`Redeem ${entries.length} key${entries.length === 1 ? "" : "s"} on your Steam account, one at a time?`)) return;
+		button.dataset.busy = "1";
+		button.disabled = true;
+		let done = 0;
+		let stopped = false;
+		for (const entry of entries) {
+			status.textContent = `Redeeming ${done + 1} of ${entries.length}…`;
+			status.dataset.state = "";
+			await redeemEntry(entry);
+			done++;
+			if (entry.status.dataset.state === "wait" || /^Sign in/.test(entry.status.textContent)) {
+				status.textContent = `Stopped after ${done} of ${entries.length}: ${entry.status.textContent}`;
+				status.dataset.state = entry.status.dataset.state;
+				stopped = true;
+				break;
+			}
+			// A short gap between keys, gentler on Steam.
+			if (done < entries.length) await new Promise((resolve) => setTimeout(resolve, 1500));
+		}
+		if (!stopped) {
+			status.textContent = `Done: ${entries.filter((entry) => entry.done).length} of ${entries.length} redeemed or already owned`;
+			status.dataset.state = "done";
+		}
+		delete button.dataset.busy;
+		const left = [...redeemEntries.values()].filter((entry) => !entry.done).length;
+		button.textContent = `Redeem all revealed keys (${left})`;
+		button.disabled = !left;
+	}
+
+	// The setting switched on or off on an open page.
+	function applyRedeemerSetting() {
+		if (getSetting("redeemer")) {
+			redeemerRescan?.();
+			return;
+		}
+		document.querySelectorAll(".bh_redeem").forEach((row) => row.remove());
+		redeemEntries.clear();
+	}
+
+	//////////////////////////////////////////////////
 	// The baseline: the features every site should have, wherever it has that
 	// kind of page. The code differs per site; the features must not.
 	//   lists:    game lists (home, search, categories, deals) marked
@@ -3212,6 +3463,25 @@ Copyright 2026, SentaiBrad
 			// Fanatical rewrites its page all the time, so the whole body is
 			// watched; scans run at most every 2 seconds.
 			watchAllForChanges("body", scanPage, 2000);
+
+			// Order pages ("/orders/<id>"): Redeem buttons for revealed Steam keys
+			// (setting "redeemer"). Each item's revealed key is in a read-only
+			// field; Steam keys are the ones Fanatical links to Steam's
+			// activation page. A key revealed while the page is open gets its
+			// button on the next scan.
+			function processFanaticalKeys() {
+				if (!getSetting("redeemer") || !/\/orders\/[^/]+/.test(location.pathname)) return;
+				const keys = [];
+				for (const field of document.querySelectorAll("article.new-order-item .key-revealed-container input.key-input-field")) {
+					const container = field.closest(".key-revealed-container");
+					if (!container.querySelector('a[href*="store.steampowered.com/account/registerkey"]')) continue;
+					keys.push({key: field.value, after: container});
+				}
+				const heading = [...document.querySelectorAll("section.single-order h2")].find((h) => /order items/i.test(h.textContent));
+				addRedeemButtons(keys, heading);
+			}
+			redeemerRescan = processFanaticalKeys;
+			watchAllForChanges("body", processFanaticalKeys, 1000);
 
 			// We don't even try matching the dropdown results from the top bar.
 			// It's not reliable and doesn't work properly.
@@ -4229,7 +4499,7 @@ Copyright 2026, SentaiBrad
 	// remembered.
 	const settingsTabs = [
 		["Display", ["Panel", "Marking", "Filter", "Links"]],
-		["Stores", ["Region and currency", "Sites with their own library marking"]],
+		["Stores", ["Region and currency", "Sites with their own library marking", "Steam key redeemer"]],
 		["Steam", ["Steam", "Steam Web API (optional)", "Saved data"]],
 	];
 	const settingsFoldsKey = "bh_settings_folds";
