@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.102
+// @version         3.0.103
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://gg.deals/*
 // @match           *://isthereanydeal.com/*
@@ -2857,12 +2857,21 @@ Copyright 2026, SentaiBrad
 	// key's Redeem button goes after; `allAfter`: where Redeem all goes. Keys
 	// already given a button are skipped, so a site can call it on every scan.
 	const redeemEntries = new Map();
+	// A revealed key's box can show before the key is in it, filled in with no
+	// change the page watcher sees: checked again every second, for a minute.
+	let redeemRecheck = null;
+	let redeemRechecks = 0;
 	function addRedeemButtons(keys, allAfter) {
 		if (!getSetting("redeemer")) return;
 		addRedeemerStyle();
+		let waiting = false;
 		for (const {key, after} of keys) {
 			const cleanKey = key.trim().toUpperCase();
-			if (!steamKeyPattern.test(cleanKey) || after.nextElementSibling?.classList.contains("bh_redeem")) continue;
+			if (after.nextElementSibling?.classList.contains("bh_redeem")) continue;
+			if (!steamKeyPattern.test(cleanKey)) {
+				waiting ||= !cleanKey;
+				continue;
+			}
 			const row = document.createElement("div");
 			row.className = "bh_redeem";
 			const button = document.createElement("button");
@@ -2880,6 +2889,14 @@ Copyright 2026, SentaiBrad
 				event.stopPropagation();
 				redeemEntry(entry);
 			});
+		}
+		if (!waiting) redeemRechecks = 0;
+		else if (!redeemRecheck && redeemRechecks < 60) {
+			redeemRechecks++;
+			redeemRecheck = setTimeout(() => {
+				redeemRecheck = null;
+				redeemerRescan?.();
+			}, 1000);
 		}
 		for (const row of redeemEntries.keys()) if (!row.isConnected) redeemEntries.delete(row);
 		const count = redeemEntries.size;
@@ -3471,11 +3488,16 @@ Copyright 2026, SentaiBrad
 			// button on the next scan.
 			function processFanaticalKeys() {
 				if (!getSetting("redeemer") || !/\/orders\/[^/]+/.test(location.pathname)) return;
+				// The key comes from the "Redeem on Steam" link (registerkey?key=…),
+				// else from the field. A key revealed while the page is open can
+				// be filled in after its box appears, with no change the page
+				// watcher sees; addRedeemButtons checks such a box again.
 				const keys = [];
-				for (const field of document.querySelectorAll("article.new-order-item .key-revealed-container input.key-input-field")) {
-					const container = field.closest(".key-revealed-container");
-					if (!container.querySelector('a[href*="store.steampowered.com/account/registerkey"]')) continue;
-					keys.push({key: field.value, after: container});
+				for (const container of document.querySelectorAll("article.new-order-item .key-revealed-container")) {
+					const link = container.querySelector('a[href*="store.steampowered.com/account/registerkey"]');
+					if (!link) continue;
+					const key = new URL(link.href, location.href).searchParams.get("key") || container.querySelector("input.key-input-field")?.value || "";
+					keys.push({key, after: container});
 				}
 				const heading = [...document.querySelectorAll("section.single-order h2")].find((h) => /order items/i.test(h.textContent));
 				addRedeemButtons(keys, heading);

@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.103
+
+- **Redeem buttons for keys revealed while the page is open.** A key revealed on a Fanatical order (an unpacked mystery bundle's games, for example) could get no Redeem button: its box shows before the key is filled in, and the filling-in isn't a change the page watcher sees. The key is now read from Fanatical's "Redeem on Steam" link, and a revealed box still without its key is checked again every second for up to a minute.
+
 ## 3.0.102
 
 - **Steam key redeemer, starting with Fanatical** (Settings → Stores → Steam key redeemer, off unless switched on). On Fanatical's order pages, a Redeem button by each revealed Steam key and a Redeem all button on the order send keys straight to Steam's activation, signed in as you, one at a time, with Steam's answer by each key (redeemed, already owned, invalid, used on another account, region locked, needs the base game). Keys not revealed yet are left alone, and GOG and other non-Steam keys get no button. When Steam says there have been too many tries, redeeming stops and the buttons wait out the hour. Keys are never saved; the debug log shows only their last 5 characters.
