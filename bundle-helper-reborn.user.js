@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.103
+// @version         3.0.104
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://gg.deals/*
 // @match           *://isthereanydeal.com/*
@@ -151,7 +151,7 @@ Copyright 2026, SentaiBrad
 			info: "IsThereAnyDeal has its own collection, waitlist and ignore marking, so Bundle Helper leaves it alone unless this is on."},
 		{id: "use_api_key", group: "Steam Web API (optional)", label: "Use my API key", type: "switch", default: false},
 		{id: "redeemer", group: "Steam key redeemer", label: "Redeem buttons for Steam keys", type: "switch", default: false,
-			info: "On Fanatical's order pages, puts a Redeem button by each revealed Steam key and a Redeem all button on the order. Keys go straight to Steam's own activation, signed in as you at store.steampowered.com in this browser, and Steam's answer shows by the key. Keys you haven't revealed are left alone. Steam allows about 10 failed tries an hour, then refuses keys for an hour; the buttons wait that out. Keys are never saved."},
+			info: "On Fanatical's order pages and Humble's library pages, puts a Redeem button by each revealed Steam key, and a Redeem all button when there are two or more. Keys go straight to Steam's own activation, signed in as you at store.steampowered.com in this browser, and Steam's answer shows by the key. Keys you haven't revealed are left alone. Steam allows about 10 failed tries an hour, then refuses keys for an hour; the buttons wait that out. Keys are never saved."},
 	];
 
 	// Text scale for each panel size. "auto" picks one from the window width
@@ -2861,7 +2861,8 @@ Copyright 2026, SentaiBrad
 	// change the page watcher sees: checked again every second, for a minute.
 	let redeemRecheck = null;
 	let redeemRechecks = 0;
-	function addRedeemButtons(keys, allAfter) {
+	// `rowClass`: an extra class on each key's row, for a site's own spacing.
+	function addRedeemButtons(keys, allAfter, rowClass = "") {
 		if (!getSetting("redeemer")) return;
 		addRedeemerStyle();
 		let waiting = false;
@@ -2873,7 +2874,7 @@ Copyright 2026, SentaiBrad
 				continue;
 			}
 			const row = document.createElement("div");
-			row.className = "bh_redeem";
+			row.className = `bh_redeem ${rowClass}`.trim();
 			const button = document.createElement("button");
 			button.type = "button";
 			button.textContent = "Redeem";
@@ -2900,8 +2901,9 @@ Copyright 2026, SentaiBrad
 		}
 		for (const row of redeemEntries.keys()) if (!row.isConnected) redeemEntries.delete(row);
 		const count = redeemEntries.size;
+		// Redeem all only with 2 keys or more on the page.
 		let all = document.querySelector(".bh_redeem_all");
-		if (!count || !allAfter) {
+		if (count < 2 || !allAfter) {
 			all?.remove();
 			return;
 		}
@@ -3882,10 +3884,35 @@ Copyright 2026, SentaiBrad
 				if (title && title !== document.title) markGamePageCover(gamePageCoverByTitle(title), title, "Humble store page title, looked up on Steam");
 			}
 
+			// A library item ("/home/library/content/<id>"): Redeem buttons for
+			// its revealed Steam keys (setting "redeemer"). The page has no
+			// lasting class names; a key's row is the one with Humble's platform
+			// icons marked "Steam" and a button showing the key (it copies it).
+			// Keys not revealed yet show a reveal button instead, and get none.
+			function processLibraryKeys() {
+				if (document.readyState !== "complete") return;
+				if (!getSetting("redeemer") || !location.pathname.startsWith("/home/library/content/")) return;
+				const keys = [];
+				for (const icons of document.querySelectorAll('main [data-testid="platform-icons"]')) {
+					if (!icons.querySelector('[aria-label="Steam"]')) continue;
+					let row = icons.parentElement;
+					while (row && row.tagName !== "MAIN" && !row.querySelector("button")) row = row.parentElement;
+					if (!row || row.tagName === "MAIN") continue;
+					const key = [...row.querySelectorAll("button")].map((button) => button.textContent.trim()).find((text) => steamKeyPattern.test(text));
+					if (key) keys.push({key, after: row});
+				}
+				addRedeemButtons(keys, document.querySelector("main h1"), "bh_redeem_humble");
+			}
+			redeemerRescan = processLibraryKeys;
+			// The row goes under the key's own row, on the right like the key,
+			// inside the card's padding.
+			GM_addStyle(".bh_redeem.bh_redeem_humble { justify-content: flex-start; flex-direction: row-reverse; margin: 0; padding: 0 16px 12px; }");
+
 			const processPage = () => {
 				processBundleCards();
 				processChoiceCards();
 				processStorePage();
+				processLibraryKeys();
 			};
 			processPage();
 			watchAllForChanges("body", processPage, 2000);

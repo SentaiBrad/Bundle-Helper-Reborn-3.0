@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.104
+
+- **Steam key redeemer on Humble.** With the redeemer on, Humble's library pages (a game or bundle under Library) get a Redeem button under each revealed Steam key, on the right under the key. Keys not revealed yet are left alone.
+- **Redeem all only with two keys or more.** A page with one revealed key gets just its own Redeem button.
+
 ## 3.0.103
 
 - **Redeem buttons for keys revealed while the page is open.** A key revealed on a Fanatical order (an unpacked mystery bundle's games, for example) could get no Redeem button: its box shows before the key is filled in, and the filling-in isn't a change the page watcher sees. The key is now read from Fanatical's "Redeem on Steam" link, and a revealed box still without its key is checked again every second for up to a minute.
