@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.0.105
+
+- **Copy button by each revealed Steam key** (with the Steam key redeemer on, on Fanatical and Humble). It copies the game's name as the store shows it and the key, on two lines:
+
+  ```
+  Some Game
+  AAAAA-BBBBB-CCCCC
+  ```
+
 ## 3.0.104
 
 - **Steam key redeemer on Humble.** With the redeemer on, Humble's library pages (a game or bundle under Library) get a Redeem button under each revealed Steam key, on the right under the key. Keys not revealed yet are left alone.

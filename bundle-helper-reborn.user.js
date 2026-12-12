@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.104
+// @version         3.0.105
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://gg.deals/*
 // @match           *://isthereanydeal.com/*
@@ -151,7 +151,7 @@ Copyright 2026, SentaiBrad
 			info: "IsThereAnyDeal has its own collection, waitlist and ignore marking, so Bundle Helper leaves it alone unless this is on."},
 		{id: "use_api_key", group: "Steam Web API (optional)", label: "Use my API key", type: "switch", default: false},
 		{id: "redeemer", group: "Steam key redeemer", label: "Redeem buttons for Steam keys", type: "switch", default: false,
-			info: "On Fanatical's order pages and Humble's library pages, puts a Redeem button by each revealed Steam key, and a Redeem all button when there are two or more. Keys go straight to Steam's own activation, signed in as you at store.steampowered.com in this browser, and Steam's answer shows by the key. Keys you haven't revealed are left alone. Steam allows about 10 failed tries an hour, then refuses keys for an hour; the buttons wait that out. Keys are never saved."},
+			info: "On Fanatical's order pages and Humble's library pages, puts a Redeem button and a Copy button (the game's name and the key, on two lines) by each revealed Steam key, and a Redeem all button when there are two or more. Keys go straight to Steam's own activation, signed in as you at store.steampowered.com in this browser, and Steam's answer shows by the key. Keys you haven't revealed are left alone. Steam allows about 10 failed tries an hour, then refuses keys for an hour; the buttons wait that out. Keys are never saved."},
 	];
 
 	// Text scale for each panel size. "auto" picks one from the window width
@@ -2832,6 +2832,7 @@ Copyright 2026, SentaiBrad
 				background: #1a9fff; color: #fff; font: bold 13px Arial, sans-serif;
 			}
 			.bh_redeem button:disabled { opacity: 0.6; cursor: default; }
+			.bh_redeem button.bh_redeem_copy { background: #4b5563; }
 			.bh_redeem_status[data-state="done"], .bh_redeem_status[data-state="owned"] { color: #5ba32b; }
 			.bh_redeem_status[data-state="error"] { color: #e5534b; }
 			.bh_redeem_status[data-state="wait"] { color: #d2a300; }
@@ -2853,9 +2854,31 @@ Copyright 2026, SentaiBrad
 		showRedeemResult(entry, await redeemKey(entry.key));
 	}
 
-	// Adds the buttons. `keys`: [{key, after}] with `after` the element the
-	// key's Redeem button goes after; `allAfter`: where Redeem all goes. Keys
-	// already given a button are skipped, so a site can call it on every scan.
+	// Copies text to the clipboard (after a click); false when the browser
+	// refuses. The old way (a hidden text box and the copy command) when the
+	// clipboard API isn't there.
+	async function copyText(text) {
+		try {
+			await navigator.clipboard.writeText(text);
+			return true;
+		} catch {
+			const box = document.createElement("textarea");
+			box.value = text;
+			box.style.cssText = "position: fixed; left: -9999px; top: 0;";
+			document.body.appendChild(box);
+			box.select();
+			let copied = false;
+			try { copied = document.execCommand("copy"); } catch { copied = false; }
+			box.remove();
+			return copied;
+		}
+	}
+
+	// Adds the buttons. `keys`: [{key, after, name}] with `after` the element
+	// the key's buttons go after and `name` the game's name as the store shows
+	// it; `allAfter`: where Redeem all goes. Keys already given a button are
+	// skipped, so a site can call it on every scan. Each key gets Redeem and
+	// Copy; Copy puts the name and the key on the clipboard, on two lines.
 	const redeemEntries = new Map();
 	// A revealed key's box can show before the key is in it, filled in with no
 	// change the page watcher sees: checked again every second, for a minute.
@@ -2866,7 +2889,7 @@ Copyright 2026, SentaiBrad
 		if (!getSetting("redeemer")) return;
 		addRedeemerStyle();
 		let waiting = false;
-		for (const {key, after} of keys) {
+		for (const {key, after, name = ""} of keys) {
 			const cleanKey = key.trim().toUpperCase();
 			if (after.nextElementSibling?.classList.contains("bh_redeem")) continue;
 			if (!steamKeyPattern.test(cleanKey)) {
@@ -2879,9 +2902,14 @@ Copyright 2026, SentaiBrad
 			button.type = "button";
 			button.textContent = "Redeem";
 			button.title = "Redeem this key on your Steam account (Bundle Helper)";
+			const copy = document.createElement("button");
+			copy.type = "button";
+			copy.className = "bh_redeem_copy";
+			copy.textContent = "Copy";
+			copy.title = "Copy the game's name and the key (Bundle Helper)";
 			const status = document.createElement("span");
 			status.className = "bh_redeem_status";
-			row.append(button, status);
+			row.append(button, copy, status);
 			after.after(row);
 			const entry = {key: cleanKey, button, status, done: false};
 			redeemEntries.set(row, entry);
@@ -2889,6 +2917,14 @@ Copyright 2026, SentaiBrad
 				event.preventDefault();
 				event.stopPropagation();
 				redeemEntry(entry);
+			});
+			const cleanName = name.replace(/\s+/g, " ").trim();
+			copy.addEventListener("click", async (event) => {
+				event.preventDefault();
+				event.stopPropagation();
+				const copied = await copyText(cleanName ? `${cleanName}\n${cleanKey}` : cleanKey);
+				copy.textContent = copied ? "Copied" : "Couldn't copy";
+				setTimeout(() => { copy.textContent = "Copy"; }, 1500);
 			});
 		}
 		if (!waiting) redeemRechecks = 0;
@@ -3499,7 +3535,7 @@ Copyright 2026, SentaiBrad
 					const link = container.querySelector('a[href*="store.steampowered.com/account/registerkey"]');
 					if (!link) continue;
 					const key = new URL(link.href, location.href).searchParams.get("key") || container.querySelector("input.key-input-field")?.value || "";
-					keys.push({key, after: container});
+					keys.push({key, after: container, name: container.closest("article")?.querySelector(".game-name")?.textContent ?? ""});
 				}
 				const heading = [...document.querySelectorAll("section.single-order h2")].find((h) => /order items/i.test(h.textContent));
 				addRedeemButtons(keys, heading);
@@ -3899,7 +3935,8 @@ Copyright 2026, SentaiBrad
 					while (row && row.tagName !== "MAIN" && !row.querySelector("button")) row = row.parentElement;
 					if (!row || row.tagName === "MAIN") continue;
 					const key = [...row.querySelectorAll("button")].map((button) => button.textContent.trim()).find((text) => steamKeyPattern.test(text));
-					if (key) keys.push({key, after: row});
+					// The game's name is right after the platform icons.
+					if (key) keys.push({key, after: row, name: icons.nextElementSibling?.textContent ?? ""});
 				}
 				addRedeemButtons(keys, document.querySelector("main h1"), "bh_redeem_humble");
 			}

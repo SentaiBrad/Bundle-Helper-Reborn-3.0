@@ -73,6 +73,7 @@ A small panel in the bottom corner shows when your Steam data was last fetched, 
 Off unless you switch it on (Settings → Stores → Steam key redeemer). Then, on Fanatical's order pages and Humble's library pages (a game or bundle under Library):
 
 - **Redeem**, by each revealed Steam key, sends that key to Steam's own activation, signed in as you at `store.steampowered.com` in this browser, and shows Steam's answer by the key: redeemed (with the game's name), already on your account, invalid, already used on another account, not available in your region, or needs the base game.
+- **Copy**, next to Redeem, copies the game's name and the key to the clipboard, on two lines (the name, then the key).
 - **Redeem all revealed keys**, at the top when the page has two or more, asks once, then redeems them one at a time.
 - Keys you haven't revealed are left alone (revealing a key can't be undone), and GOG and other non-Steam keys get no button.
 - Steam allows about 10 failed tries an hour, then refuses every key for about an hour. When that happens, redeeming stops and the buttons wait the hour out instead of asking Steam again.
