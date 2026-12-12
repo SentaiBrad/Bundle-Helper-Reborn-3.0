@@ -2833,7 +2833,8 @@ Copyright 2026, SentaiBrad
 			}
 			.bh_redeem button:disabled { opacity: 0.6; cursor: default; }
 			.bh_redeem button.bh_redeem_copy { background: #4b5563; }
-			.bh_redeem_status[data-state="done"], .bh_redeem_status[data-state="owned"] { color: #5ba32b; }
+			.bh_redeem_status[data-state="done"] { color: #5ba32b; }
+			.bh_redeem_status[data-state="owned"] { color: #f0883e; }
 			.bh_redeem_status[data-state="error"] { color: #e5534b; }
 			.bh_redeem_status[data-state="wait"] { color: #d2a300; }
 		`);

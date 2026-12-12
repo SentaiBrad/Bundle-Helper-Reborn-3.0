@@ -8,6 +8,7 @@
   Some Game
   AAAAA-BBBBB-CCCCC
   ```
+- **"Already on your Steam account" in orange**, apart from a key just redeemed (green).
 
 ## 3.0.104
 
