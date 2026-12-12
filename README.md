@@ -62,10 +62,11 @@ Updates are picked up automatically from this repository.
 
 A small panel in the bottom corner shows when your Steam data was last fetched, how many apps you own, have wishlisted and ignored, and what was marked on the current page.
 
+- **Cards to show:** a filter for listing cards: all, hide owned, or wishlist only. Games on your order and key pages are never hidden.
 - **refresh:** fetch your Steam data again.
 - **Retry misses:** forget titles that weren't found and look them up again.
 - **[−]:** minimize the panel to a small bar; click the bar or its ^ button to open it again.
-- **Settings (gear):** three tabs (Display, Stores, Steam) with folding sections, scrolling inside the panel if the window is short: panel size and corner, labels on cards, a filter for listing cards (all, hide owned, or wishlist only, a switch to also hide ignored games, and an optional "N hidden" count), your region, currency and US state for stores (from Steam by default; the state from Settings, or from an optional IP lookup), Steam links in a background tab, how many Steam requests run at once (1, 4 or 8), whether to mark games on gg.deals and IsThereAnyDeal (both off by default), the Steam key redeemer (on by default; see below), the optional Steam Web API key, and buttons to refresh, export or clear saved data. **Export Steam data** saves your lists and saved lookups as a JSON file in your downloads (never the API key, settings or region).
+- **Settings (gear):** three tabs (Display, Stores, Steam) with folding sections, scrolling inside the panel if the window is short: panel size and corner, labels on cards, more for the filter (a switch to also hide ignored games, and an optional "N hidden" count), your region, currency and US state for stores (from Steam by default; the state from Settings, or from an optional IP lookup), Steam links in a background tab, how many Steam requests run at once (1, 4 or 8), whether to mark games on gg.deals and IsThereAnyDeal (both off by default), the Steam key redeemer (on by default; see below), the optional Steam Web API key, and buttons to refresh, export or clear saved data. **Export Steam data** saves your lists and saved lookups as a JSON file in your downloads (never the API key, settings or region).
 - **Debug (bug):** what the script did on this page: an overview, every item it looked at and the result, and its log. **Copy all** copies the report for a bug report. **Report a problem** copies it too and opens a new GitHub issue with the report filled in; it reaches GitHub only through that page, which you open, and is posted only if you submit it. The report never includes anything that identifies you.
 - **Something went wrong:** if the script hits an error, the panel says so in red, with links to the details and to Report a problem, and the minimized bar shows a count. The site itself keeps working.
 
@@ -78,6 +79,8 @@ On unless you switch it off (Settings → Stores → Steam key redeemer). On Fan
 - **Redeem all revealed keys**, at the top when the page has two or more, asks once, then redeems them one at a time.
 - Keys you haven't revealed are left alone (revealing a key can't be undone), and GOG and other non-Steam keys get no button.
 - Steam allows about 10 failed tries an hour, then refuses every key for about an hour. When that happens, redeeming stops and the buttons wait the hour out instead of asking Steam again.
+
+**Do you already own it?** On Fanatical's order pages and Product Library, Steam games are marked on their cover (owned, wishlisted, ignored) before you redeem or even reveal the key. A cover with only the Steam button is a game you don't own. This looks up the game, never the key, so it doesn't count toward Steam's limit.
 
 More stores will follow.
 

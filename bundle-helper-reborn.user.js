@@ -117,11 +117,12 @@ Copyright 2026, SentaiBrad
 		{id: "panel_corner", group: "Panel", label: "Corner", type: "choice", default: "left",
 			choices: [["left", "Left"], ["right", "Right"]]},
 		{id: "card_labels", group: "Marking", label: "Labels on cards", type: "switch", default: true},
-		{id: "filter", group: "Filter", label: "Cards to show", type: "choice", default: "all",
+		// `front`: on the panel's main view instead of in Settings.
+		{id: "filter", front: true, group: "Filter", label: "Cards to show", type: "choice", default: "all",
 			choices: [["all", "All"], ["hide_owned", "Hide owned"], ["wishlist", "Wishlist only"]],
 			info: "Hides cards on store and bundle listings. Hide owned hides only fully owned cards (green); partly owned, wishlisted, ignored, not owned and unmatched cards stay. Wishlist only keeps wishlisted games and packs with a wishlisted game in them. On Fanatical, Eneba, GameSeal, AllKeyShop and Kinguin listings, cards from the next pages (up to 3) are added so the page stays full; their links work, the shop's buttons on them (add to cart) don't. On Humble's search and \"view all\" lists, its own Load More button is pressed instead (up to 3 times)."},
 		{id: "filter_ignored", group: "Filter", label: "Also hide ignored", type: "switch", default: false,
-			info: "Hides cards for games you've ignored on Steam (gray), with any of the choices above. Wishlist only already hides them."},
+			info: "Hides cards for games you've ignored on Steam (gray), with any of the \"Cards to show\" choices on the panel. Wishlist only already hides them."},
 		{id: "filter_count", group: "Filter", label: "Show how many are hidden", type: "switch", default: true,
 			info: "Shows \"12 hidden\" in the panel and its bar while a filter is on, so a short page doesn't look broken."},
 		// Region, currency and state (see "Region, currency and state" below).
@@ -151,8 +152,8 @@ Copyright 2026, SentaiBrad
 			info: "IsThereAnyDeal has its own collection, waitlist and ignore marking, so Bundle Helper leaves it alone unless this is on."},
 		{id: "use_api_key", group: "Steam Web API (optional)", label: "Use my API key", type: "switch", default: false},
 		// Was "redeemer", off by default, before 3.0.107. Changing any setting
-		// saves them all, so most people have that "off" saved without having
-		// chosen it: the new id leaves it behind.
+		// saved them all then, so most people have that "off" saved without
+		// having chosen it: the new id leaves it behind.
 		{id: "redeem_keys", group: "Steam key redeemer", label: "Redeem buttons for Steam keys", type: "switch", default: true,
 			info: "On Fanatical's order pages and Humble's library pages, puts a Redeem button and a Copy button (the game's name and the key, on two lines) by each revealed Steam key, and a Redeem all button when there are two or more. Keys go straight to Steam's own activation, signed in as you at store.steampowered.com in this browser, and Steam's answer shows by the key. Keys you haven't revealed are left alone. Steam allows about 10 failed tries an hour, then refuses keys for an hour; the buttons wait that out. Keys are never saved."},
 	];
@@ -184,9 +185,11 @@ Copyright 2026, SentaiBrad
 	function setSetting(id, value) {
 		const definition = settingDefinitions.find((d) => d.id === id);
 		if (!definition || !isValidSetting(definition, value)) return;
-		getSetting(id);
-		currentSettings[id] = value;
-		GM_setValue(settingsKey, currentSettings);
+		// Only this setting is changed, on top of what's saved right now: this
+		// tab's own copy can be older than a change made in another tab, and
+		// saving all of it would undo that change.
+		GM_setValue(settingsKey, {...GM_getValue(settingsKey, {}), [id]: value});
+		loadSettings();
 		debugLog.add("settings", `${definition.label} = ${value}`);
 		if (id === "use_api_key") {
 			// Another account's data must never carry over: forget everything
@@ -1711,7 +1714,7 @@ Copyright 2026, SentaiBrad
 	// An unmatched item never gets a frame, so it counts as a card when it
 	// sits in a grid next to marked cards.
 	function isFilterableCard(element) {
-		if (element.classList.contains("bh_game_page")) return false;
+		if (element.matches(".bh_game_page, .bh_key_item")) return false;
 		if (element.matches(filterCardSelector) || element.querySelectorAll(".bh_card").length === 1) return true;
 		if (!element.classList.contains("bh_nomatch")) return false;
 		const siblings = filterBox(element).parentElement?.children ?? [];
@@ -2631,20 +2634,39 @@ Copyright 2026, SentaiBrad
 		lookUpAndMark(card, name, source, (match) => markOnCover(card, cover, match));
 	}
 
+	// A site that redraws a cover (Kinguin's React gallery) can drop the
+	// frame, label and Steam button while the cover keeps its classes: it
+	// counts as new again (the lookup is saved, so it asks Steam nothing new).
+	function forgetRedrawnCover(cover, name) {
+		if (!cover.classList.contains("bh_checked") || cover.querySelector(":scope > bh-frame")) return;
+		cover.classList.remove(...[...cover.classList].filter((css) => css.startsWith("bh_")));
+		cover.querySelectorAll(":scope > bh-label, :scope > .bh_steamlink").forEach((node) => node.remove());
+		debugLog.add("site", `cover redrawn by the site, marked again: ${name}`);
+	}
+
+	// A game on a store's key page (an order, a key library): marked on its
+	// cover like a card, revealed or not, so it shows whether you own it
+	// before you redeem (Steam allows only a few failed tries an hour). No key
+	// is involved, only the name or the store's Steam ID. The filter never
+	// hides it (isFilterableCard): it's something you bought. `find` resolves
+	// to the match, when the store knows more than the name.
+	function markKeyItem(cover, name, source, find = () => resolveName(name)) {
+		forgetRedrawnCover(cover, name);
+		if (cover.classList.contains("bh_already_processed")) return;
+		cover.classList.add("bh_key_item", "bh_already_processed", "bh_keyshop_card");
+		find().then((match) => {
+			recordItem(name, source, match);
+			if (match) markOnCover(cover, cover, match);
+		}).catch(onLookupError(cover, name, source));
+	}
+
 	// A game page's own game: marked on its cover picture like a card (frame,
 	// label, Steam button bottom-right), never on its title. `match` when the
 	// page has the Steam ID, else `name` is looked up. The filter never hides
 	// it (isFilterableCard).
 	function markGamePageCover(cover, name, source, match = null) {
 		if (!cover) return;
-		// A site that redraws the cover (Kinguin's React gallery) can drop the
-		// frame, label and Steam button while the cover keeps its classes:
-		// marked again (the lookup is saved, so it asks Steam nothing new).
-		if (cover.classList.contains("bh_checked") && !cover.querySelector(":scope > bh-frame")) {
-			cover.classList.remove(...[...cover.classList].filter((css) => css.startsWith("bh_")));
-			cover.querySelectorAll(":scope > bh-label, :scope > .bh_steamlink").forEach((node) => node.remove());
-			debugLog.add("site", `game page cover redrawn by the site, marked again: ${name}`);
-		}
+		forgetRedrawnCover(cover, name);
 		if (cover.classList.contains("bh_already_processed")) return;
 		cover.classList.add("bh_game_page");
 		if (!match) {
@@ -3298,6 +3320,12 @@ Copyright 2026, SentaiBrad
 					left: calc( 50% - var(--bh-steamlink-size) / 2 );
 					z-index: 7 !important;
 				}
+				/* Order and library items: the cover is the card, so the rule
+				   above would stretch the button. */
+				.bh_card.bh_key_item > .bh_steamlink {
+					left: auto;
+					bottom: 4px;
+				}
 				/* Carousel cards: frame and label on the cover (the card can be
 				   taller than what shows; see cardFrame), so no outline on the card
 				   itself. */
@@ -3546,6 +3574,30 @@ Copyright 2026, SentaiBrad
 			}
 			redeemerRescan = processFanaticalKeys;
 			watchAllForChanges("body", processFanaticalKeys, 1000);
+
+			// The games on order pages and in the Product Library (the same
+			// items): whether you own them, on their covers. Steam games only.
+			// Fanatical's own Steam ID when the page gave one, else the name,
+			// else (nothing found, or a guessed edition) its product data.
+			function markFanaticalKeyItems() {
+				const items = document.querySelectorAll("article.new-order-item");
+				noteRule("Fanatical order and library items (article.new-order-item)", items.length);
+				for (const item of items) {
+					const cover = item.querySelector(".product-cover-container");
+					const name = (item.querySelector(".game-name")?.textContent ?? "").replace(/\s+/g, " ").trim().replace(/^bonus:\s*/i, "");
+					if (!cover || !name || !item.querySelector(".drm-container-steam") || isNotAGame(name)) continue;
+					const image = filenameFromURL(cover.querySelector("img")?.src ?? "");
+					markKeyItem(cover, name, "Fanatical order item, its Steam ID or its name looked up on Steam", async () => {
+						const product = fanaticalCoverMap.get(image);
+						if (usableSteamId(product)) return {type: product.steam.type, id: Number(product.steam.id)};
+						const byName = await resolveName(name);
+						const slug = fanaticalListedProducts.get(image)?.slug;
+						if ((byName && !byName.edition) || !slug) return byName;
+						return await lookupFanaticalProduct(slug) ?? byName;
+					});
+				}
+			}
+			watchAllForChanges("body", markFanaticalKeyItems, 1000);
 
 			// We don't even try matching the dropdown results from the top bar.
 			// It's not reliable and doesn't work properly.
@@ -4451,6 +4503,7 @@ Copyright 2026, SentaiBrad
 				<div class="row"><span class="wished">Wishlist</span><span id="wishlist"></span></div>
 				<div class="row"><span class="ignored">Ignored</span><span id="ignored"></span></div>
 				<div class="row"><span>This page</span><span id="page"></span></div>
+				<div id="front-settings"></div>
 				<div class="row" id="hidden-row" hidden><span>Filter</span><span id="hidden-count"></span></div>
 				<div class="actions"><button class="button" id="retry" title="Forget titles that weren't found and look them up again">Retry misses</button></div>
 			</div>
@@ -4522,7 +4575,7 @@ Copyright 2026, SentaiBrad
 		}
 		onClick("#copy", () => copyReport(buildDebugReport("all"), $("#debug-body"), $("#copy-note")));
 		onClick("#problem-details", () => showView("debug"));
-		const settingsView = buildSettingsView($("#view-settings"));
+		const settingsView = buildSettingsView($("#view-settings"), $("#front-settings"));
 		onClick("#site-off-settings", () => {
 			showView("settings");
 			settingsView.show("Sites with their own library marking");
@@ -4571,7 +4624,10 @@ Copyright 2026, SentaiBrad
 				$("#problem").hidden = !errorRecords.length;
 				$("#problem-text").textContent = `Something went wrong (${errorRecords.length})`;
 				if ($("#panel").hidden) return;
-				if (view === "main") updateMainView($, sets);
+				if (view === "main") {
+					updateMainView($, sets);
+					updateSettingControls($("#front-settings"));
+				}
 				if (view === "settings") updateSettingsView($("#view-settings"));
 				if (view === "debug") updateDebugView($("#debug-body"), debugTab);
 				$("#report").href = `${issuesUrl}?title=${encodeURIComponent(`Problem on ${location.hostname} (version ${GM_info?.script?.version ?? "unknown"})`)}`;
@@ -4620,7 +4676,8 @@ Copyright 2026, SentaiBrad
 	// page per tab with its groups as folding sections, plus the API key field
 	// and the data buttons. Returns show(group): opens the tab holding that
 	// group and unfolds it.
-	function buildSettingsView(container) {
+	// `front` is the main view's box for the settings marked `front`.
+	function buildSettingsView(container, front) {
 		const tabBar = document.createElement("div");
 		tabBar.className = "tabs";
 		const body = document.createElement("div");
@@ -4713,7 +4770,7 @@ Copyright 2026, SentaiBrad
 				}
 				row.append(choices);
 			}
-			sectionFor(definition.group).append(row);
+			(definition.front ? front : sectionFor(definition.group)).append(row);
 		}
 
 		// The key itself is never shown again after saving, only its last 4 characters.
@@ -4812,13 +4869,18 @@ Copyright 2026, SentaiBrad
 		};
 	}
 
-	function updateSettingsView(container) {
+	// Shows the settings' current values on the controls inside `container`.
+	function updateSettingControls(container) {
 		for (const control of container.querySelectorAll("[data-setting]")) {
 			const value = getSetting(control.dataset.setting);
 			if (control.classList.contains("switch")) control.setAttribute("aria-checked", String(value));
 			else if (control.tagName === "SELECT") control.value = value;
 			else control.setAttribute("aria-pressed", String(control.dataset.value === value));
 		}
+	}
+
+	function updateSettingsView(container) {
+		updateSettingControls(container);
 		const key = steamApi.getKey();
 		container.querySelector("#api-key-status").textContent = key ? `Key saved (ends in ${key.slice(-4)}).` : "No key saved.";
 	}

@@ -3,6 +3,9 @@
 ## 3.0.107
 
 - **The Steam key redeemer is on by default.** It comes on once for everyone, also where "off" was saved before; switch it off in Settings → Stores → Steam key redeemer. Nothing is sent to Steam until you press Redeem or Redeem all.
+- **See whether you own a game before redeeming its key, starting with Fanatical.** Steam games on order pages and in the Product Library get the usual frame, label and Steam button on their cover, revealed or not. No key is used for this, so it doesn't count toward Steam's limit on failed tries. The filter never hides them.
+- **The filter is on the front of the panel.** "Cards to show" (All, Hide owned, Wishlist only) moved from Settings to the panel's main view.
+- **Settings changed in one tab no longer get undone by another.** Changing a setting saved a tab's whole copy of the settings, so a tab opened earlier could put back old values.
 
 ## 3.0.106
 
