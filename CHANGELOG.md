@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.106
+
+- **Tiltify works on all its subdomains, Jingle Jam included.** The script only loaded on `tiltify.com` itself, so it never ran on event pages such as `jinglejam.tiltify.com`. It now loads on every Tiltify address, and game cards that link to Steam are marked on their picture, with the Steam ID from the link.
+
 ## 3.0.105
 
 - **Copy button by each revealed Steam key** (with the Steam key redeemer on, on Fanatical and Humble). It copies the game's name as the store shows it and the key, on two lines:

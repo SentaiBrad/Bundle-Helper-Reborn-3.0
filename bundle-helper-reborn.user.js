@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.105
+// @version         3.0.106
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://gg.deals/*
 // @match           *://isthereanydeal.com/*
@@ -43,7 +43,7 @@
 // @match           *://kinguin.net/*
 // @match           *://www.kinguin.net/*
 // @match           *://tiltify.com/*
-// @match           *://www.tiltify.com/*
+// @match           *://*.tiltify.com/*
 // @match           *://g2a.com/*
 // @match           *://www.g2a.com/*
 // @match           *://eneba.com/*
@@ -3059,7 +3059,7 @@ Copyright 2026, SentaiBrad
 		"steamdb.info": {lists: "?", gamePage: "n/a", bundles: "n/a", pageFill: "n/a", region: "n/a"},
 		"steamgifts.com": {lists: "?", gamePage: "n/a", bundles: "n/a", pageFill: "n/a", region: "n/a"},
 		"steamground.com": {lists: "no", gamePage: "yes", bundles: "?", pageFill: "?", region: "?"},
-		"tiltify.com": {lists: "?", gamePage: "n/a", bundles: "?", pageFill: "n/a", region: "n/a"},
+		"tiltify.com": {lists: "?", gamePage: "n/a", bundles: "yes", pageFill: "n/a", region: "n/a"},
 	};
 
 	// One site's baseline, pageFill and region read from their own tables.
@@ -4293,11 +4293,33 @@ Copyright 2026, SentaiBrad
 			`);
 		},
 		"tiltify.com": function() {
-			// Steam links on reward cards (guessed selectors, never checked live).
 			document.body.classList.add("bh_basic_style");
-			watchAllForChanges("body", () =>
-				markBySteamHref("body", ".reward-card, article, li")
-			, 2000);
+			// Every Tiltify address, subdomains too (events get their own, like
+			// jinglejam.tiltify.com). Game cards: each is a link to the game's
+			// Steam page, with its picture as a background and its name in the
+			// first line of text; the class names are generated, so none are
+			// used. Checked on Jingle Jam 2026's games collection.
+			function processTiltify() {
+				const cards = [...document.querySelectorAll('a[href*="store.steampowered.com/app/"], a[href*="store.steampowered.com/sub/"]')].filter((link) => !link.classList.contains("bh_steamlink") && link.querySelector(":scope > div p"));
+				noteRule("Tiltify game cards (links to Steam with a name)", cards.length);
+				for (const card of cards) {
+					if (card.classList.contains("bh_already_processed")) continue;
+					const {app, sub} = parseStringForSteamId(card.href);
+					if (!app && !sub) continue;
+					const match = app ? {type: "app", id: app} : {type: "sub", id: sub};
+					card.classList.add("bh_already_processed");
+					recordItem(card.querySelector("p").textContent, "Steam ID in the card's link", match);
+					markOnCover(card, card, match);
+				}
+				// Other Steam links, on reward cards (guessed selectors, never
+				// checked live); not the cards above or our own Steam buttons.
+				const otherLink = ":not(.bh_already_processed):not(.bh_steamlink)";
+				markElements({
+					itemSelector: `a[href*="store.steampowered.com/app/"]${otherLink}, a[href*="store.steampowered.com/sub/"]${otherLink}`,
+					closestSelector: ".reward-card, article, li",
+				});
+			}
+			watchAllForChanges("body", processTiltify, 1000);
 		},
 	};
 
