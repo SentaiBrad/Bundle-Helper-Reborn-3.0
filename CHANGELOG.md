@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.110
+
+- **Fanatical's paging works with the filter.** Changing pages on a Fanatical listing (its page buttons, sorting, filters) keeps the same card boxes and only swaps the games in them, so cards could keep the last game's marking, Steam button and hiding: games went missing on later pages. A card that now shows another game is checked again, and an answer still on its way for the old game is dropped.
+- **Page fill starts again on every page.** It only watched for a page change after it had added cards, so after going to page 4 or 5 it often added nothing. It now notices every page change.
+
 ## 3.0.109
 
 - **"Wishlist only" on Fanatical listings no longer leaves stray cards.** Whole bundles on a listing (an anthology, a game with its DLC) were never checked, so the filter left them up while hiding everything else; after the next pages were added, the page was a few random bundles. They're now checked by the games inside them, like packs (OWNED 2/4, WISHLIST 1/3), and filtered like any card.

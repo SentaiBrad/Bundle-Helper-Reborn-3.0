@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.109
+// @version         3.0.110
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://gg.deals/*
 // @match           *://isthereanydeal.com/*
@@ -1917,14 +1917,20 @@ Copyright 2026, SentaiBrad
 	};
 	const pageFillMaxPages = 3;
 	let pageFill = {url: "", target: 0, added: 0, cards: 0, running: false, timer: 0};
-	// Shops change pages without reloading: once cards were added, a new
-	// address takes them out and starts over.
+	// Shops change pages without reloading: a new address takes the added
+	// cards out and starts over (watched once a fill was first scheduled).
 	let pageFillWatch = 0;
 
 	function schedulePageFill(delay = 1500) {
 		if (!pageFillSites[siteHostname()]) return;
 		clearTimeout(pageFill.timer);
 		pageFill.timer = setTimeout(guard("page fill", fillPage), delay);
+		// A new address starts over, whether or not cards were added here: a
+		// shop that keeps its cards when it changes pages (Fanatical) gives no
+		// other sign of a page to fill.
+		pageFillWatch ||= setInterval(guard("page fill: page change", () => {
+			if (pageFill.url && location.href !== pageFill.url && !pageFill.running) schedulePageFill(500);
+		}), 1000);
 	}
 
 	function pageFillGrid(config, doc = document) {
@@ -1939,9 +1945,6 @@ Copyright 2026, SentaiBrad
 	// and takes out added cards when the filter is switched off.
 	function resetPageFill(config, grid) {
 		for (const cell of document.querySelectorAll(".bh_fill_added")) cell.remove();
-		// Nothing added any more, so there's no page change to watch for.
-		clearInterval(pageFillWatch);
-		pageFillWatch = 0;
 		pageFill = {url: location.href, target: grid ? pageFillCells(config, grid).length : 0, added: 0, cards: 0, running: false, timer: pageFill.timer};
 	}
 
@@ -1996,9 +1999,6 @@ Copyright 2026, SentaiBrad
 			}
 			pageFill.added++;
 			pageFill.cards += cells.length;
-			pageFillWatch ||= setInterval(guard("page fill: page change", () => {
-				if (pageFill.added && location.href !== pageFill.url) schedulePageFill(0);
-			}), 1000);
 			debugLog.add("page fill", `added ${cells.length} cards from page ${next}`);
 			thePanel?.update();
 		} finally {
@@ -3468,12 +3468,13 @@ Copyright 2026, SentaiBrad
 					// Whole bundles (cards linking to a bundle page) aren't products.
 					if (card.querySelector(bundleLinkSelector)) continue;
 					card.classList.add("bh_already_processed");
+					const picture = cardPicture.get(card);
 					const source = product.steam?.id
 						? "Fanatical's package ID, checked on Steam"
 						: "Fanatical product without a Steam ID: its contents, or its name looked up on Steam";
 					resolveProduct(fanaticalProduct(product)).then((match) => {
 						recordItem(product.name, source, match);
-						if (!match) return;
+						if (!match || !cardShows(card, picture)) return;
 						makeCard(cardFrame(card));
 						markMatch(card, match, (link) => placeSteamLink(card, link));
 					}).catch(onLookupError(card, product.name, source));
@@ -3502,9 +3503,11 @@ Copyright 2026, SentaiBrad
 				const slug = /\/bundle\/([^/?#]+)/.exec(card.querySelector("a[href*='/bundle/']")?.getAttribute("href") ?? "")?.[1];
 				if (!slug) return;
 				card.classList.add("bh_already_processed");
+				const picture = cardPicture.get(card);
 				const source = "Fanatical bundle on a listing: the games inside it, from its product data";
 				resolveProduct({name, contents: (nested) => lookupFanaticalContents(slug, nested)}).then((match) => {
 					recordItem(name || slug, source, match);
+					if (!cardShows(card, picture)) return;
 					if (!match) {
 						card.classList.add("bh_nomatch");
 						filterCard(card);
@@ -3531,6 +3534,7 @@ Copyright 2026, SentaiBrad
 					const name = listed?.name ?? (img.alt.startsWith("Product cover for ") ? img.alt.slice("Product cover for ".length).trim() : "");
 					if (!name) continue;
 					card.classList.add("bh_already_processed");
+					const picture = cardPicture.get(card);
 					const slug = listed?.slug ?? slugFromCard(card);
 					let source = "Fanatical listing without Steam data, name looked up on Steam";
 					resolveName(name).then(async (byName) => {
@@ -3543,6 +3547,7 @@ Copyright 2026, SentaiBrad
 							}
 						}
 						recordItem(name, source, match);
+						if (!cardShows(card, picture)) return;
 						if (!match) {
 							card.classList.add("bh_nomatch");
 							filterCard(card);
@@ -3554,7 +3559,47 @@ Copyright 2026, SentaiBrad
 				}
 			}
 
+			// Fanatical keeps its card boxes when it changes pages (its paging,
+			// sorting, filters) and only swaps the game inside them, so a card
+			// could keep the last game's marking, Steam button and hiding. Each
+			// card's game is its cover picture: a card checked for one picture
+			// that now shows another is forgotten and checked again, and an
+			// answer still on its way for the old one is dropped (cardShows).
+			const cardPicture = new WeakMap();
+			const pictureOf = (card) => filenameFromURL(card.querySelector("img.img-full[srcset]")?.src ?? "");
+			const cardShows = (card, picture) => cardPicture.get(card) === picture;
+
+			function forgetSwappedCards() {
+				let forgotten = 0;
+				for (const card of document.querySelectorAll(`${fanaticalContent} .bh_already_processed`)) {
+					if (!card.matches(cardSelector) || !cardPicture.has(card)) continue;
+					const now = pictureOf(card);
+					if (!now || now === cardPicture.get(card)) continue;
+					for (const element of [card, ...card.querySelectorAll(".bh_card, .bh_checked")]) {
+						element.classList.remove(...[...element.classList].filter((css) => css.startsWith("bh_")));
+						element.style.removeProperty("--bh-label");
+					}
+					card.querySelectorAll("bh-frame, bh-label, .bh_steamlink").forEach((node) => node.remove());
+					filterBox(card).classList.remove("bh_filtered");
+					filterActions.delete(card);
+					unsureItems.delete(card);
+					cardPicture.delete(card);
+					forgotten++;
+				}
+				if (forgotten) {
+					debugLog.add("site", `${forgotten} cards now show another game (Fanatical changed pages): checked again`);
+					schedulePanelUpdate();
+					schedulePageFill();
+				}
+				// Cards about to be checked: the picture they're checked for.
+				for (const img of document.querySelectorAll(`${fanaticalContent} img.img-full[srcset]`)) {
+					const card = img.closest(cardSelector);
+					if (card && !card.classList.contains("bh_already_processed")) cardPicture.set(card, filenameFromURL(img.src));
+				}
+			}
+
 			function scanPage() {
+				forgetSwappedCards();
 				markElements({
 					rootSelector: fanaticalContent,
 					itemSelector: "img.img-full[srcset]",
