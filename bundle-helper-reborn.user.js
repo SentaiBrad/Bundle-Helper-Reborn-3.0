@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.111
+// @version         3.0.112
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://gg.deals/*
 // @match           *://isthereanydeal.com/*
@@ -3765,6 +3765,14 @@ Copyright 2026, SentaiBrad
 				app-product-smart-tile app-product-cover .bh_steamlink {
 					pointer-events: auto;
 				}
+				/* SMART deals: "Buy now" fills the bottom of the picture, so the
+				   Steam button goes top-right (the discount is top-left). */
+				app-vertical-banner .vertical-banner__slide > .bh_steamlink.bh_cover_steamlink {
+					top: 6px !important;
+					bottom: auto !important;
+					right: 6px !important;
+					z-index: 7 !important;
+				}
 			`);
 			// Listing tiles (name in an h2) and the home page's larger tiles (name in an h3).
 			function processGamivo() {
@@ -3780,6 +3788,28 @@ Copyright 2026, SentaiBrad
 					const name = keyShopGameName(document.querySelector(".product__header h1")?.textContent.trim() ?? "");
 					if (name) markGamePageCover(document.querySelector(".product__cover app-product-cover"), name, "Gamivo page title, looked up on Steam");
 				}
+				// The SMART page's daily and monthly deals: banner tiles (no link to
+				// the product), marked on their picture. Their titles end with the
+				// languages and the region, not the kind of key: "Baldur's Gate 3
+				// EN EU", "Warhammer 40,000: Rogue Trader EN/DE/FR/RU/ZH/ES Global".
+				const banners = document.querySelectorAll("app-daily-smart app-vertical-banner, app-monthly-smart app-vertical-banner");
+				noteRule("Gamivo SMART deals (app-vertical-banner in app-daily-smart, app-monthly-smart)", banners.length);
+				for (const banner of banners) {
+					if (banner.classList.contains("bh_already_processed")) continue;
+					const cover = banner.querySelector(".vertical-banner__slide");
+					const title = banner.querySelector(".vertical-banner__title")?.textContent.replace(/\s+/g, " ").trim() ?? "";
+					const name = keyShopGameName(title) || bannerGameName(title);
+					if (!cover || !name) continue;
+					markKeyShopCard(banner, cover, name, "Gamivo SMART deal title, looked up on Steam");
+				}
+			}
+			// Language codes at the end of a title, one or several: "EN", "EN/DE/FR".
+			const gamivoLanguage = "(EN|DE|FR|RU|ZH|ES|IT|PL|PT|BR|JA|JP|KO|TR|CS|NL|HU|SV|DA|FI|NO|AR|TH|UA|CN|TW)";
+			const gamivoLanguages = new RegExp(`\\s+${gamivoLanguage}(\\s*/\\s*${gamivoLanguage})*$`);
+			function bannerGameName(title) {
+				let name = title;
+				for (let i = 0; i < 3; i++) name = withoutRegions(name).replace(gamivoLanguages, "").trim();
+				return isNotAGame(name) ? "" : name;
 			}
 			watchAllForChanges("body", processGamivo, 1000);
 		},

@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.112
+
+- **Gamivo's SMART page is marked.** Its daily and monthly SMART deals are banner tiles, not the usual product tiles, so none were looked up. They're now marked on their picture, with the Steam button top-right (clear of "Buy now"). Their titles end with languages and a region ("Baldur's Gate 3 EN EU", "… EN/DE/FR/RU/ZH/ES Global"), which are left out of the lookup.
+
 ## 3.0.111
 
 - **Humble's library items work again.** Humble moved them from `/home/library/content/<id>` to `/home/library/<id>`, so Redeem and Copy were gone. Both addresses work now.
