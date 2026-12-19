@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.113
+
+- **OUT OF REGION on key shops.** On Gamivo, Kinguin, Eneba, GameSeal, Difmark and HRK, a key whose title names regions that all leave out your country ("… EU", "… LATAM", "… RU/CIS", "… ASIA") gets a red OUT OF REGION tag on its picture; hover it to see the region and your country. Your country is the one in Settings, or Steam's. Only clear cases are tagged: Global, ROW (shops mean different things by it), border cases (EU for the UK or Switzerland, NA for Mexico) and titles without a region never are, and "EU (without RU/CIS)" counts as EU.
+- **Hide out-of-region keys**, a new switch on the panel's front, only on those shops: hides the tagged keys. A game page's own game is tagged but never hidden.
+
 ## 3.0.112
 
 - **Gamivo's SMART page is marked.** Its daily and monthly SMART deals are banner tiles, not the usual product tiles, so none were looked up. They're now marked on their picture, with the Steam button top-right (clear of "Buy now"). Their titles end with languages and a region ("Baldur's Gate 3 EN EU", "… EN/DE/FR/RU/ZH/ES Global"), which are left out of the lookup.

@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.112
+// @version         3.0.113
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://gg.deals/*
 // @match           *://isthereanydeal.com/*
@@ -123,6 +123,10 @@ Copyright 2026, SentaiBrad
 			info: "Hides cards on store and bundle listings. Hide owned hides only fully owned cards (green); partly owned, wishlisted, ignored, not owned and unmatched cards stay. Wishlist only keeps wishlisted games and packs with a wishlisted game in them. On Fanatical, Eneba, GameSeal, AllKeyShop and Kinguin listings, cards from the next pages (up to 3) are added so the page stays full; their links work, the shop's buttons on them (add to cart) don't. On Humble's search and \"view all\" lists, its own Load More button is pressed instead (up to 3 times)."},
 		{id: "filter_ignored", group: "Filter", label: "Also hide ignored", type: "switch", default: false,
 			info: "Hides cards for games you've ignored on Steam (gray), with any of the \"Cards to show\" choices on the panel. Wishlist only already hides them."},
+		// `regionSites`: shown (on the panel's main view) only on the key shops
+		// whose titles name a region (regionTagSites).
+		{id: "filter_region", front: true, regionSites: true, group: "Filter", label: "Hide out-of-region keys", type: "switch", default: false,
+			info: "Hides keys tagged OUT OF REGION: the region in the shop's title (EU, LATAM, ASIA…) leaves out your country (Settings → Stores, or from Steam). Only clear cases are tagged; Global, ROW and keys with no region in the title are never hidden by this."},
 		{id: "filter_count", group: "Filter", label: "Show how many are hidden", type: "switch", default: true,
 			info: "Shows \"12 hidden\" in the panel and its bar while a filter is on, so a short page doesn't look broken."},
 		// Region, currency and state (see "Region, currency and state" below).
@@ -1734,7 +1738,7 @@ Copyright 2026, SentaiBrad
 	// Whether the filter hides anything: a choice other than All, or "Also
 	// hide ignored".
 	function filterOn() {
-		return getSetting("filter") !== "all" || getSetting("filter_ignored");
+		return getSetting("filter") !== "all" || getSetting("filter_ignored") || regionFilterHere();
 	}
 
 	function hiddenByChoice(element) {
@@ -1745,7 +1749,7 @@ Copyright 2026, SentaiBrad
 	}
 
 	function shouldHide(element) {
-		return hiddenByChoice(element) || (getSetting("filter_ignored") && element.classList.contains("bh_ignored"));
+		return hiddenByChoice(element) || (getSetting("filter_ignored") && element.classList.contains("bh_ignored")) || (regionFilterHere() && element.classList.contains("bh_out_of_region"));
 	}
 
 	// Unmatched items found before the cards around them were marked, so not
@@ -1759,7 +1763,7 @@ Copyright 2026, SentaiBrad
 	function filterReason(element) {
 		const mode = getSetting("filter");
 		const state = element.classList.contains("bh_owned") ? "owned" : element.classList.contains("bh_ignored") ? "ignored" : element.classList.contains("bh_nomatch") ? "not found on Steam" : "not owned, not wishlisted";
-		if (!hiddenByChoice(element)) return `${state} (Also hide ignored)`;
+		if (!hiddenByChoice(element)) return element.classList.contains("bh_out_of_region") && regionFilterHere() ? "out of region (Hide out-of-region keys)" : `${state} (Also hide ignored)`;
 		return mode === "wishlist" ? `${state} (Wishlist only)` : `${state} (Hide owned)`;
 	}
 
@@ -2287,6 +2291,9 @@ Copyright 2026, SentaiBrad
 
 	async function applyRegion() {
 		const site = regionSites[siteHostname()];
+		// Out-of-region tags (markRegion) need the country too, on every site
+		// that tags them, even with the store switching off.
+		if ((!site || !getSetting("region_auto")) && regionTagSites.includes(siteHostname())) await refreshRegionFromSteam();
 		if (!site || !getSetting("region_auto")) return;
 		await refreshRegionFromSteam();
 		await refreshStateFromIp();
@@ -2614,6 +2621,92 @@ Copyright 2026, SentaiBrad
 		return left || name;
 	}
 
+	//////////////////////////////////////////////////
+	// Out of region: a key shop's title names the region its key works in
+	// ("… Steam Key EU", "… LATAM", "… Global"). Checked against the user's
+	// country (Settings, or from Steam), a key whose regions all leave it out
+	// is tagged OUT OF REGION, and "Hide out-of-region keys" can hide it, on
+	// the sites in regionTagSites. Only a clear "no" counts: titles with no
+	// region, Global, ROW (each shop means something else by it) and border
+	// cases (EU for the UK or Switzerland, NA for Mexico) are left alone.
+	const regionTagSites = ["gamivo.com", "kinguin.net", "eneba.com", "gameseal.com", "difmark.com", "hrkgame.com"];
+	const regionGroups = (() => {
+		const eu = "AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE IS LI NO";
+		const latam = "AR BO BR CL CO CR CU DO EC SV GT HN MX NI PA PY PE PR UY VE";
+		const sea = "ID MY PH SG TH VN KH LA MM BN TL";
+		const asia = `CN JP KR TW HK MO MN IN PK BD LK NP BT MV ${sea}`;
+		const mena = "AE SA QA KW BH OM YE IQ IR JO LB SY IL PS EG LY TN DZ MA";
+		const set = (codes) => new Set(codes.split(" "));
+		return {
+			EU: {in: set(eu), maybe: set("GB CH")},
+			UK: {in: set("GB")},
+			US: {in: set("US")},
+			NA: {in: set("US CA"), maybe: set("MX")},
+			LATAM: {in: set(latam)},
+			BR: {in: set("BR")},
+			AR: {in: set("AR")},
+			TR: {in: set("TR")},
+			RU: {in: set("RU")},
+			CIS: {in: set("RU BY KZ AM AZ KG MD TJ UZ TM"), maybe: set("UA GE")},
+			ASIA: {in: set(asia), maybe: set("KZ")},
+			SEA: {in: set(sea)},
+			APAC: {in: set(`${asia} AU NZ FJ PG`)},
+			MENA: {in: set(mena)},
+			// Europe, the Middle East and Africa: a clear no only for the Americas and Asia-Pacific.
+			EMEA: {notIn: set(`US CA MX ${latam} ${asia} AU NZ`)},
+		};
+	})();
+	const regionAliases = {GLOBAL: "GLOBAL", WORLDWIDE: "GLOBAL", ROW: "ROW", EUROPE: "EU", USA: "US", "NORTH AMERICA": "NA", "LATIN AMERICA": "LATAM"};
+	const regionWord = new RegExp(`(^|[^A-Za-z])(${keyShopRegionNames})(?![A-Za-z])`, "g");
+
+	// The regions a title names, as codes ("EU", "NA", "GLOBAL"), from where
+	// key shops put them: at the end and before the kind of key. Notes on
+	// what's left out ("EU (without RU/CIS)") aren't regions of the key.
+	function titleRegions(title) {
+		const places = [...title.matchAll(keyShopRegion), title.match(keyShopTrailingRegion)].filter(Boolean).map((match) => match[0].replace(/\((without|excluding|except|exc\.?|no|not)\b[^)]*\)/gi, ""));
+		const codes = new Set();
+		for (const place of places) {
+			for (const match of place.matchAll(regionWord)) {
+				const word = match[2].toUpperCase();
+				codes.add(regionAliases[word] ?? word);
+			}
+		}
+		return [...codes];
+	}
+
+	// true: the key works in `country`; false: clearly not; null: can't tell.
+	function regionAllows(region, country) {
+		if (region === "GLOBAL") return true;
+		const group = regionGroups[region];
+		if (!group) return null;
+		if (group.notIn) return group.notIn.has(country) ? false : null;
+		if (group.in.has(country)) return true;
+		return group.maybe?.has(country) ? null : false;
+	}
+
+	// Tags a key shop card whose title rules out the user's country. `cover`
+	// gets the OUT OF REGION tag; `card` the class the filter goes by.
+	function markRegion(card, cover, title) {
+		if (!title || !regionTagSites.includes(siteHostname()) || card.classList.contains("bh_out_of_region")) return;
+		const regions = titleRegions(title);
+		const country = wantedRegion().country;
+		const verdicts = regions.map((region) => regionAllows(region, country));
+		if (!verdicts.length || verdicts.some((verdict) => verdict !== false)) return;
+		card.classList.add("bh_out_of_region");
+		if (getComputedStyle(cover).position === "static") cover.style.position = "relative";
+		const tag = document.createElement("bh-region");
+		tag.textContent = "OUT OF REGION";
+		tag.title = `For ${regions.join(", ")}; your country is ${country} (Bundle Helper)`;
+		cover.append(tag);
+		debugLog.add("site", `out of region (${regions.join(", ")}, you: ${country}): ${title}`);
+		filterCard(card);
+	}
+
+	// "Hide out-of-region keys": only on the sites that tag regions.
+	function regionFilterHere() {
+		return getSetting("filter_region") && regionTagSites.includes(siteHostname());
+	}
+
 	// Kinguin and Gamivo: names with the kind of key, sometimes a region before
 	// it, and sometimes "DLC" after the name ("Poppy Playtime - Chapter 2 DLC").
 	function keyShopGameName(title) {
@@ -2634,8 +2727,10 @@ Copyright 2026, SentaiBrad
 	// frame and label go right after the image, on the same layer, so they
 	// show over the picture while the shop's badges after it (discounts,
 	// "GIFT") stay on top of them.
-	function markKeyShopCard(card, cover, name, source) {
+	// `title`: the shop's whole title, for the region in it (markRegion).
+	function markKeyShopCard(card, cover, name, source, title = "") {
 		card.classList.add("bh_already_processed", "bh_keyshop_card");
+		markRegion(card, cover, title);
 		lookUpAndMark(card, name, source, (match) => markOnCover(card, cover, match));
 	}
 
@@ -2645,7 +2740,7 @@ Copyright 2026, SentaiBrad
 	function forgetRedrawnCover(cover, name) {
 		if (!cover.classList.contains("bh_checked") || cover.querySelector(":scope > bh-frame")) return;
 		cover.classList.remove(...[...cover.classList].filter((css) => css.startsWith("bh_")));
-		cover.querySelectorAll(":scope > bh-label, :scope > .bh_steamlink").forEach((node) => node.remove());
+		cover.querySelectorAll(":scope > bh-label, :scope > .bh_steamlink, :scope > bh-region").forEach((node) => node.remove());
 		debugLog.add("site", `cover redrawn by the site, marked again: ${name}`);
 	}
 
@@ -2687,13 +2782,14 @@ Copyright 2026, SentaiBrad
 	// label, Steam button bottom-right), never on its title. `match` when the
 	// page has the Steam ID, else `name` is looked up. The filter never hides
 	// it (isFilterableCard).
-	function markGamePageCover(cover, name, source, match = null) {
+	// `title`: the shop's whole title, for the region in it (markRegion).
+	function markGamePageCover(cover, name, source, match = null, title = "") {
 		if (!cover) return;
 		forgetRedrawnCover(cover, name);
 		if (cover.classList.contains("bh_already_processed")) return;
 		cover.classList.add("bh_game_page");
 		if (!match) {
-			markKeyShopCard(cover, cover, name, source);
+			markKeyShopCard(cover, cover, name, source, title);
 			return;
 		}
 		cover.classList.add("bh_already_processed", "bh_keyshop_card");
@@ -3222,25 +3318,27 @@ Copyright 2026, SentaiBrad
 				noteRule("Difmark product cards (.catalog-card__item)", document.querySelectorAll(".catalog-card__item").length);
 				for (const card of document.querySelectorAll(".catalog-card__item:not(.bh_already_processed)")) {
 					const cover = card.querySelector(".catalog-card__img, .product-card__link");
-					const name = bracketPlatformGameName(card.querySelector(".catalog-card__item-title, .product-card__title")?.textContent.trim() ?? "");
+					const title = card.querySelector(".catalog-card__item-title, .product-card__title")?.textContent.trim() ?? "";
+					const name = bracketPlatformGameName(title);
 					if (!cover || !name) continue;
-					markKeyShopCard(card, cover, name, "Difmark card title, looked up on Steam");
+					markKeyShopCard(card, cover, name, "Difmark card title, looked up on Steam", title);
 				}
 				// Home page cards: their own layout, with the price bar along the
 				// bottom of the cover, so the Steam button sits just above it.
 				noteRule("Difmark home page cards (.catalog-card__item-flex-wrap)", document.querySelectorAll(".catalog-card__item-flex-wrap").length);
 				for (const card of document.querySelectorAll(".catalog-card__item-flex-wrap:not(.bh_already_processed)")) {
 					const cover = card.querySelector(".catalog-card__img-wrap-container");
-					const name = bracketPlatformGameName(card.querySelector(".catalog-card__card-link")?.textContent.trim() ?? "");
+					const title = card.querySelector(".catalog-card__card-link")?.textContent.trim() ?? "";
+					const name = bracketPlatformGameName(title);
 					if (!cover || !name) continue;
-					markKeyShopCard(card, cover, name, "Difmark home page card, looked up on Steam");
+					markKeyShopCard(card, cover, name, "Difmark home page card, looked up on Steam", title);
 				}
 				// A product page ("/en/buy-cheap-<game>-<number>"): its cover
 				// picture is named like its heading.
 				if (/\/buy-cheap-[^/]+-\d+$/.test(location.pathname)) {
 					const title = document.querySelector("h1")?.textContent.trim() ?? "";
 					const name = bracketPlatformGameName(title);
-					if (name) markGamePageCover(gamePageCoverByTitle(title), name, "Difmark page title, looked up on Steam");
+					if (name) markGamePageCover(gamePageCoverByTitle(title), name, "Difmark page title, looked up on Steam", null, title);
 				}
 			}
 			GM_addStyle(`
@@ -3307,6 +3405,7 @@ Copyright 2026, SentaiBrad
 					if (!card || card.classList.contains("bh_already_processed")) continue;
 					card.classList.add("bh_already_processed", "bh_eneba_card");
 					makeCard(card);
+					markRegion(card, card, link.title);
 					lookUpAndMark(card, name, "Eneba card title, looked up on Steam", (match) => {
 						markMatch(card, match, (steamLink) => card.appendChild(steamLink));
 					});
@@ -3315,7 +3414,7 @@ Copyright 2026, SentaiBrad
 				// by the title.
 				const title = document.querySelector("h1")?.textContent.trim() ?? "";
 				const name = title && enebaGameName(title);
-				if (name) markGamePageCover(gamePageCoverByTitle(title), name, "Eneba page title, looked up on Steam");
+				if (name) markGamePageCover(gamePageCoverByTitle(title), name, "Eneba page title, looked up on Steam", null, title);
 			}
 
 			watchAllForChanges("body", processEneba, 1000);
@@ -3737,15 +3836,16 @@ Copyright 2026, SentaiBrad
 				noteRule("GameSeal product cards (.product-box, not in menus)", document.querySelectorAll(cardSelector).length);
 				for (const card of document.querySelectorAll(`${cardSelector}:not(.bh_already_processed)`)) {
 					const cover = card.querySelector(".product-image-wrapper");
-					const name = bracketPlatformGameName(card.querySelector(".product-name")?.textContent.trim() ?? "");
+					const title = card.querySelector(".product-name")?.textContent.trim() ?? "";
+					const name = bracketPlatformGameName(title);
 					if (!cover || !name) continue;
-					markKeyShopCard(card, cover, name, "GameSeal card title, looked up on Steam");
+					markKeyShopCard(card, cover, name, "GameSeal card title, looked up on Steam", title);
 				}
 				// A product page: the name in its heading (hidden on narrow
 				// windows, still there), marked on the picture gallery.
 				const heading = document.querySelector(".product-detail-main h1.product-detail-name")?.textContent.trim() ?? "";
 				const name = heading && (keyTypeGameName(heading) || bracketPlatformGameName(heading));
-				if (name) markGamePageCover(document.querySelector(".product-detail-main .product-detail-gallery-main"), name, "GameSeal page title, looked up on Steam");
+				if (name) markGamePageCover(document.querySelector(".product-detail-main .product-detail-gallery-main"), name, "GameSeal page title, looked up on Steam", null, heading);
 			}
 			watchAllForChanges("body", processGameSeal, 1000);
 		},
@@ -3773,20 +3873,28 @@ Copyright 2026, SentaiBrad
 					right: 6px !important;
 					z-index: 7 !important;
 				}
+				/* OUT OF REGION: under the discount, top-left, for the same reason. */
+				app-vertical-banner .vertical-banner__slide > bh-region {
+					top: 40px;
+					bottom: auto;
+					border-radius: 0 4px 4px 0;
+				}
 			`);
 			// Listing tiles (name in an h2) and the home page's larger tiles (name in an h3).
 			function processGamivo() {
 				noteRule("Gamivo product tiles (app-product-tile, app-product-smart-tile)", document.querySelectorAll("app-product-tile, app-product-smart-tile").length);
 				for (const card of document.querySelectorAll("app-product-tile:not(.bh_already_processed), app-product-smart-tile:not(.bh_already_processed)")) {
 					const cover = card.querySelector("app-product-cover");
-					const name = keyShopGameName(card.querySelector(".headline__name h2, .headline__name h3")?.textContent.trim() ?? "");
+					const title = card.querySelector(".headline__name h2, .headline__name h3")?.textContent.trim() ?? "";
+					const name = keyShopGameName(title);
 					if (!cover || !name) continue;
-					markKeyShopCard(card, cover, name, "Gamivo tile title, looked up on Steam");
+					markKeyShopCard(card, cover, name, "Gamivo tile title, looked up on Steam", title);
 				}
 				// A product page: the name in its heading, marked on its cover.
 				if (location.pathname.includes("/product/")) {
-					const name = keyShopGameName(document.querySelector(".product__header h1")?.textContent.trim() ?? "");
-					if (name) markGamePageCover(document.querySelector(".product__cover app-product-cover"), name, "Gamivo page title, looked up on Steam");
+					const title = document.querySelector(".product__header h1")?.textContent.trim() ?? "";
+					const name = keyShopGameName(title);
+					if (name) markGamePageCover(document.querySelector(".product__cover app-product-cover"), name, "Gamivo page title, looked up on Steam", null, title);
 				}
 				// The SMART page's daily and monthly deals: banner tiles (no link to
 				// the product), marked on their picture. Their titles end with the
@@ -3800,7 +3908,7 @@ Copyright 2026, SentaiBrad
 					const title = banner.querySelector(".vertical-banner__title")?.textContent.replace(/\s+/g, " ").trim() ?? "";
 					const name = keyShopGameName(title) || bannerGameName(title);
 					if (!cover || !name) continue;
-					markKeyShopCard(banner, cover, name, "Gamivo SMART deal title, looked up on Steam");
+					markKeyShopCard(banner, cover, name, "Gamivo SMART deal title, looked up on Steam", title);
 				}
 			}
 			// Language codes at the end of a title, one or several: "EN", "EN/DE/FR".
@@ -3997,14 +4105,16 @@ Copyright 2026, SentaiBrad
 				noteRule("HRK product cards (a.pcard, a.relcard)", document.querySelectorAll(cardSelector).length);
 				for (const card of document.querySelectorAll("a.pcard:not(.bh_already_processed), a.relcard:not(.bh_already_processed)")) {
 					const cover = card.querySelector(".pcard__media, .relcard__media");
-					const name = hrkGameName(card.querySelector(".pcard__title")?.textContent ?? pictureName(cover?.querySelector("img[alt]")));
+					const title = (card.querySelector(".pcard__title")?.textContent ?? pictureName(cover?.querySelector("img[alt]"))).replace(/\s+/g, " ").trim();
+					const name = hrkGameName(title);
 					if (!cover || !name) continue;
-					markKeyShopCard(card, cover, name, "HRK card title, looked up on Steam");
+					markKeyShopCard(card, cover, name, "HRK card title, looked up on Steam", title);
 				}
 				// A product page: the name in its heading, marked on the sidebar cover.
 				if (location.pathname.includes("/product/")) {
-					const name = hrkGameName(document.querySelector("h1.main_title")?.textContent ?? "");
-					if (name) markGamePageCover(document.querySelector(".sidebar_container .panel_image"), name, "HRK page title, looked up on Steam");
+					const title = (document.querySelector("h1.main_title")?.textContent ?? "").replace(/\s+/g, " ").trim();
+					const name = hrkGameName(title);
+					if (name) markGamePageCover(document.querySelector(".sidebar_container .panel_image"), name, "HRK page title, looked up on Steam", null, title);
 				}
 			}
 			watchAllForChanges("body", processHrk, 1000);
@@ -4358,17 +4468,19 @@ Copyright 2026, SentaiBrad
 					const card = kinguinCard(titleLink);
 					if (!card || card.classList.contains("bh_already_processed")) continue;
 					const cover = card.querySelector("img").parentElement;
-					const name = keyShopGameName(titleLink.closest("h3").textContent.trim());
+					const title = titleLink.closest("h3").textContent.trim();
+					const name = keyShopGameName(title);
 					if (!name) continue;
-					markKeyShopCard(card, cover, name, "Kinguin card title, looked up on Steam");
+					markKeyShopCard(card, cover, name, "Kinguin card title, looked up on Steam", title);
 				}
 				noteRule("Kinguin home page cards (a[data-testid*=-product-])", document.querySelectorAll('a[data-testid*="-product-"]').length);
 				for (const card of document.querySelectorAll('a[data-testid*="-product-"]:not(.bh_already_processed)')) {
 					const nameElem = card.querySelector('[data-testid="carousel-item-product-name"]');
 					const cover = nameElem?.parentElement?.previousElementSibling;
-					const name = keyShopGameName(nameElem?.textContent.trim() ?? "");
+					const title = nameElem?.textContent.trim() ?? "";
+					const name = keyShopGameName(title);
 					if (!cover?.querySelector("img") || !name) continue;
-					markKeyShopCard(card, cover, name, "Kinguin home page card, looked up on Steam");
+					markKeyShopCard(card, cover, name, "Kinguin home page card, looked up on Steam", title);
 				}
 				// A product page ("/category/<number>/<name>"): its gallery's
 				// pictures are all named like the heading; marked on the gallery's
@@ -4378,7 +4490,7 @@ Copyright 2026, SentaiBrad
 					const title = document.querySelector("h1")?.textContent.trim() ?? "";
 					const name = keyShopGameName(title);
 					const gallery = [...document.querySelectorAll(".slider-frame")].find((frame) => [...frame.querySelectorAll("img[alt]")].some((img) => img.alt.trim() === title));
-					if (name) markGamePageCover(gallery ?? gamePageCoverByTitle(title), name, "Kinguin page title, looked up on Steam");
+					if (name) markGamePageCover(gallery ?? gamePageCoverByTitle(title), name, "Kinguin page title, looked up on Steam", null, title);
 				}
 			}
 			watchAllForChanges("body", processKinguin, 1000);
@@ -4755,7 +4867,7 @@ Copyright 2026, SentaiBrad
 				const filterMode = getSetting("filter");
 				$("#bar-hide-owned").setAttribute("aria-pressed", String(filterMode === "hide_owned"));
 				const showHidden = filterOn() && getSetting("filter_count");
-				const hiddenWhat = filterMode === "wishlist" ? "wishlist only" : [filterMode === "hide_owned" && "owned", getSetting("filter_ignored") && "ignored"].filter(Boolean).join(", ");
+				const hiddenWhat = [filterMode === "wishlist" ? "wishlist only" : [filterMode === "hide_owned" && "owned", getSetting("filter_ignored") && "ignored"].filter(Boolean).join(", "), regionFilterHere() && "out of region"].filter(Boolean).join(", ");
 				const hiddenText = `${document.querySelectorAll(".bh_filtered").length} hidden (${hiddenWhat})` +
 					(!pageFill.added ? "" : pageFillSites[siteHostname()]?.loadMore ? ` · ${pageFill.cards} more loaded (Load More × ${pageFill.added})` : ` · ${pageFill.cards} added from the next ${pageFill.added === 1 ? "page" : `${pageFill.added} pages`}`);
 				$("#bar-hidden").hidden = !showHidden;
@@ -4868,6 +4980,7 @@ Copyright 2026, SentaiBrad
 		const sectionFor = (group) => sections[group]?.content ?? pages[settingsTabs[0][0]];
 
 		for (const definition of settingDefinitions) {
+			if (definition.regionSites && !regionTagSites.includes(siteHostname())) continue;
 			const row = document.createElement("div");
 			row.className = "setting";
 			const label = document.createElement("span");
@@ -5564,6 +5677,9 @@ Copyright 2026, SentaiBrad
 			/* The Steam button stays visible on any picture: a light edge and a
 			   shadow around Steam's dark icon. !important: shops style links and
 			   pictures broadly (sizes, borders, filters). */
+			/* A key whose region leaves out the user's country (markRegion):
+			   bottom-left on the cover, clear of the Steam button. */
+			bh-region { position: absolute; left: 0; bottom: 0; z-index: 8; padding: 3px 7px; border-top-right-radius: 4px; background: #e5534b; color: #fff; font: bold 10px/1.2 Arial, sans-serif; letter-spacing: 0.08em; pointer-events: auto; cursor: help; }
 			/* Key page rows without a cover (markKeyItemBadge): the state in
 			   words, then the Steam button. Nothing shows until it's checked. */
 			bh-badge { display: flex; align-items: center; gap: 6px; width: fit-content; margin-top: 4px; font: bold 11px/1 Arial, sans-serif; letter-spacing: 0.08em; }

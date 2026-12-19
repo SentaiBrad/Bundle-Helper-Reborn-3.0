@@ -63,6 +63,7 @@ Updates are picked up automatically from this repository.
 A small panel in the bottom corner shows when your Steam data was last fetched, how many apps you own, have wishlisted and ignored, and what was marked on the current page.
 
 - **Cards to show:** a filter for listing cards: all, hide owned, or wishlist only. Games on your order and key pages are never hidden.
+- **Hide out-of-region keys** (Gamivo, Kinguin, Eneba, GameSeal, Difmark and HRK only): hides keys tagged OUT OF REGION, whose title names regions that all leave out your country (Settings, or from Steam). Only clear cases are tagged; Global, ROW, border cases and titles without a region never are.
 - **refresh:** fetch your Steam data again.
 - **Retry misses:** forget titles that weren't found and look them up again.
 - **[−]:** minimize the panel to a small bar; click the bar or its ^ button to open it again. The bar's **Hide owned** button switches hiding owned games on and off (green while on) without opening the panel.
