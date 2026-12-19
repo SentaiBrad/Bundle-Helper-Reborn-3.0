@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.108
+
+- **Hide owned on the minimized bar.** A Hide owned button on the bar switches hiding owned games on and off with one click, without opening the panel; it's green while on.
+
 ## 3.0.107
 
 - **The Steam key redeemer is on by default.** It comes on once for everyone, also where "off" was saved before; switch it off in Settings → Stores → Steam key redeemer. Nothing is sent to Steam until you press Redeem or Redeem all.

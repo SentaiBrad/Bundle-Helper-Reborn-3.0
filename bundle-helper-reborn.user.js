@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.107
+// @version         3.0.108
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://gg.deals/*
 // @match           *://isthereanydeal.com/*
@@ -4426,6 +4426,10 @@ Copyright 2026, SentaiBrad
 		.bar { display: flex; align-items: center; gap: 0.8em; padding: 0.3em 0.8em calc(0.3em + 26px); cursor: pointer; white-space: nowrap; }
 		.bar:hover { background: rgb(23, 29, 37); }
 		/* The whole bar opens the panel; the button at its end shows that it does. */
+		/* Hide owned, on the bar: switches the filter without opening the panel. */
+		.chip { padding: 0 0.6em; border: 1px solid #4b5a6b; border-radius: 0.2em; color: rgb(198, 212, 223); }
+		.chip:hover { border-color: #66c0f4; color: #fff; }
+		.chip[aria-pressed="true"] { background: #22e07a; border-color: #22e07a; color: rgb(15, 25, 36); font-weight: bold; }
 		.bar .icon { margin-left: auto; background: #2a475e; color: #fff; }
 		.bar:hover .icon { background: #66c0f4; color: rgb(15, 25, 36); }
 		[hidden] { display: none !important; }
@@ -4482,6 +4486,7 @@ Copyright 2026, SentaiBrad
 			<span class="wished" id="bar-wished"></span>
 			<span class="ignored" id="bar-ignored"></span>
 			<span class="note" id="bar-age"></span>
+			<button class="chip" id="bar-hide-owned" aria-pressed="false" title="Hide the cards of games you own (click again to show them)">Hide owned</button>
 			<span class="warn" id="bar-hidden" hidden></span>
 			<span class="warn" id="bar-signin" hidden>sign in to Steam</span>
 			<span class="problem" id="bar-problem" hidden></span>
@@ -4559,6 +4564,16 @@ Copyright 2026, SentaiBrad
 		onClick("#open-debug", () => showView("debug"));
 		onClick("#minimize", () => setMinimized(true));
 		onClick("#bar", () => setMinimized(false));
+		// Hide owned on the bar: on and off, without opening the panel.
+		$("#bar-hide-owned").addEventListener("click", guard("panel action #bar-hide-owned", (ev) => {
+			ev.preventDefault();
+			ev.stopPropagation();
+			const value = getSetting("filter") === "hide_owned" ? "all" : "hide_owned";
+			debugLog.add("panel", `clicked Hide owned on the bar: ${value}`);
+			setSetting("filter", value);
+		}));
+		// Enter on it switches it, without also opening the panel.
+		$("#bar-hide-owned").addEventListener("keydown", (ev) => ev.stopPropagation());
 		$("#bar").addEventListener("keydown", guard("panel action #bar", (ev) => { if (ev.key === "Enter") setMinimized(false); }));
 		onClick("#refresh", () => refreshSteamData().catch(steamRefreshFailed).finally(() => panel.update()));
 		onClick("#retry", () => {
@@ -4608,6 +4623,7 @@ Copyright 2026, SentaiBrad
 				$("#bar-signin").hidden = !steamLooksSignedOut;
 				$("#signin").hidden = !steamLooksSignedOut;
 				const filterMode = getSetting("filter");
+				$("#bar-hide-owned").setAttribute("aria-pressed", String(filterMode === "hide_owned"));
 				const showHidden = filterOn() && getSetting("filter_count");
 				const hiddenWhat = filterMode === "wishlist" ? "wishlist only" : [filterMode === "hide_owned" && "owned", getSetting("filter_ignored") && "ignored"].filter(Boolean).join(", ");
 				const hiddenText = `${document.querySelectorAll(".bh_filtered").length} hidden (${hiddenWhat})` +
