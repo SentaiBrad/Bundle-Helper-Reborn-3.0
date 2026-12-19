@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.108
+// @version         3.0.109
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://gg.deals/*
 // @match           *://isthereanydeal.com/*
@@ -2361,6 +2361,9 @@ Copyright 2026, SentaiBrad
 					itemsWithSteamId++;
 					applyMarking(closest, match);
 					addSteamLinkFunc?.(item, closest, createSteamLink(match.type, match.id));
+					// The site's addSteamLinkFunc can be what makes it a card (its
+					// frame and label), after the filter first looked at it.
+					filterCard(closest);
 				}
 			}
 		}
@@ -2502,7 +2505,9 @@ Copyright 2026, SentaiBrad
 				debugLog.add("lookup", `Fanatical product ${slug}: request failed (${error}), will retry next visit`);
 				return {result: null, cacheable: false};
 			}
-			const products = (data?.bundles ?? []).flatMap((bundle) => bundle.games ?? []).map(fanaticalProduct);
+			// A bundle can list itself among its games (the Van Helsing Anthology,
+			// with no Steam ID): looking that one up would wait on this lookup.
+			const products = (data?.bundles ?? []).flatMap((bundle) => bundle.games ?? []).filter((game) => game.slug !== slug).map(fanaticalProduct);
 			const pack = await packFromContents(products, nested);
 			const missing = countMissingMembers(pack);
 			debugLog.add("lookup", `Fanatical product ${slug}: ${pack?.members.length ?? 0} Steam games inside${missing ? `, ${missing} not found` : ""}`);
@@ -3489,13 +3494,38 @@ Copyright 2026, SentaiBrad
 				return /\/(?:game|dlc)\/([^/?#]+)/.exec(href)?.[1] ?? "";
 			}
 
+			// A listed bundle (a card linking to "/bundle/<slug>": an anthology, a
+			// game with its DLC) is the games inside it, from its own product data,
+			// as a pack. Left unmarked, the filter couldn't tell what it is, and
+			// "Wishlist only" left these cards alone while hiding everything else.
+			function markListedBundle(card, name) {
+				const slug = /\/bundle\/([^/?#]+)/.exec(card.querySelector("a[href*='/bundle/']")?.getAttribute("href") ?? "")?.[1];
+				if (!slug) return;
+				card.classList.add("bh_already_processed");
+				const source = "Fanatical bundle on a listing: the games inside it, from its product data";
+				resolveProduct({name, contents: (nested) => lookupFanaticalContents(slug, nested)}).then((match) => {
+					recordItem(name || slug, source, match);
+					if (!match) {
+						card.classList.add("bh_nomatch");
+						filterCard(card);
+						return;
+					}
+					makeCard(cardFrame(card));
+					markMatch(card, match, (link) => placeSteamLink(card, link));
+				}).catch(onLookupError(card, name || slug, source));
+			}
+
 			function markListedProducts() {
 				if (pageDataUrl() || !hookHadItsChance) return;
 				for (const img of document.querySelectorAll(`${fanaticalContent} img.img-full[srcset]`)) {
 					const cover = filenameFromURL(img.src);
 					if (fanaticalCoverMap.has(cover)) continue;
 					const card = img.closest(cardSelector);
-					if (!card || card.classList.contains("bh_already_processed") || card.querySelector(bundleLinkSelector)) continue;
+					if (!card || card.classList.contains("bh_already_processed")) continue;
+					if (card.querySelector(bundleLinkSelector)) {
+						markListedBundle(card, fanaticalListedProducts.get(cover)?.name ?? (img.alt.startsWith("Product cover for ") ? img.alt.slice("Product cover for ".length).trim() : ""));
+						continue;
+					}
 					const listed = fanaticalListedProducts.get(cover);
 					if (listed && listed.type !== "game" && listed.type !== "dlc") continue;
 					const name = listed?.name ?? (img.alt.startsWith("Product cover for ") ? img.alt.slice("Product cover for ".length).trim() : "");

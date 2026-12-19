@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.0.109
+
+- **"Wishlist only" on Fanatical listings no longer leaves stray cards.** Whole bundles on a listing (an anthology, a game with its DLC) were never checked, so the filter left them up while hiding everything else; after the next pages were added, the page was a few random bundles. They're now checked by the games inside them, like packs (OWNED 2/4, WISHLIST 1/3), and filtered like any card.
+- **Cards marked from Fanatical's own Steam IDs are filtered too.** The filter looked at them before they had their frame, didn't count them as cards, and never looked again, so owned games could stay up with "Wishlist only" or "Hide owned" on.
+- **A Fanatical bundle that lists itself among its games no longer stops its lookup.** The Van Helsing Anthology does, and its lookup waited on itself.
+
 ## 3.0.108
 
 - **Hide owned on the minimized bar.** A Hide owned button on the bar switches hiding owned games on and off with one click, without opening the panel; it's green while on.
