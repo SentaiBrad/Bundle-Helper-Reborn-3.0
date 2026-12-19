@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.0.111
+
+- **Humble's library items work again.** Humble moved them from `/home/library/content/<id>` to `/home/library/<id>`, so Redeem and Copy were gone. Both addresses work now.
+- **Do you own it, on Humble's library items.** Each Steam game gets a badge under its name: OWNED, WISHLIST, IGNORED or NOT OWNED, with the Steam button, revealed or not. It looks up the game, never the key. Regions in the name ("Star Trucker (ROW)") are left out of the lookup.
+- **A row without buttons no longer takes its neighbour's key.** A game whose key was used elsewhere has no buttons left, and the search for its row could reach a box holding other games' keys.
+
 ## 3.0.110
 
 - **Fanatical's paging works with the filter.** Changing pages on a Fanatical listing (its page buttons, sorting, filters) keeps the same card boxes and only swaps the games in them, so cards could keep the last game's marking, Steam button and hiding: games went missing on later pages. A card that now shows another game is checked again, and an answer still on its way for the old game is dropped.

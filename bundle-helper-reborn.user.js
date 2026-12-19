@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.110
+// @version         3.0.111
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://gg.deals/*
 // @match           *://isthereanydeal.com/*
@@ -155,7 +155,7 @@ Copyright 2026, SentaiBrad
 		// saved them all then, so most people have that "off" saved without
 		// having chosen it: the new id leaves it behind.
 		{id: "redeem_keys", group: "Steam key redeemer", label: "Redeem buttons for Steam keys", type: "switch", default: true,
-			info: "On Fanatical's order pages and Humble's library pages, puts a Redeem button and a Copy button (the game's name and the key, on two lines) by each revealed Steam key, and a Redeem all button when there are two or more. Keys go straight to Steam's own activation, signed in as you at store.steampowered.com in this browser, and Steam's answer shows by the key. Keys you haven't revealed are left alone. Steam allows about 10 failed tries an hour, then refuses keys for an hour; the buttons wait that out. Keys are never saved."},
+			info: "On Fanatical's order pages and Humble's library items, puts a Redeem button and a Copy button (the game's name and the key, on two lines) by each revealed Steam key, and a Redeem all button when there are two or more. Keys go straight to Steam's own activation, signed in as you at store.steampowered.com in this browser, and Steam's answer shows by the key. Keys you haven't revealed are left alone. Steam allows about 10 failed tries an hour, then refuses keys for an hour; the buttons wait that out. Keys are never saved."},
 	];
 
 	// Text scale for each panel size. "auto" picks one from the window width
@@ -2665,6 +2665,24 @@ Copyright 2026, SentaiBrad
 		}).catch(onLookupError(cover, name, source));
 	}
 
+	// A game on a key page with no cover to mark (Humble's library rows): a
+	// badge right after `after` saying OWNED, WISHLIST, IGNORED or NOT OWNED,
+	// with the Steam button. Same lookups as markKeyItem; never filtered.
+	function markKeyItemBadge(after, name, source, find = () => resolveName(name)) {
+		if (after.nextElementSibling?.matches("bh-badge")) return;
+		const badge = document.createElement("bh-badge");
+		badge.className = "bh_key_item bh_already_processed";
+		after.after(badge);
+		find().then((match) => {
+			recordItem(name, source, match);
+			if (!match) {
+				badge.classList.add("bh_nomatch");
+				return;
+			}
+			markMatch(badge, match, (link) => badge.append(link));
+		}).catch(onLookupError(badge, name, source));
+	}
+
 	// A game page's own game: marked on its cover picture like a card (frame,
 	// label, Steam button bottom-right), never on its title. `match` when the
 	// page has the Steam ID, else `name` is looked up. The filter never hides
@@ -4051,25 +4069,32 @@ Copyright 2026, SentaiBrad
 				if (title && title !== document.title) markGamePageCover(gamePageCoverByTitle(title), title, "Humble store page title, looked up on Steam");
 			}
 
-			// A library item ("/home/library/content/<id>"): Redeem buttons for
-			// its revealed Steam keys (setting "redeem_keys"). The page has no
-			// lasting class names; a key's row is the one with Humble's platform
-			// icons marked "Steam" and a button showing the key (it copies it).
-			// Keys not revealed yet show a reveal button instead, and get none.
+			// A library item ("/home/library/<id>", before December 2026
+			// "/home/library/content/<id>"): each Steam game gets a badge under
+			// its name (owned or not, revealed or not), and each revealed Steam
+			// key Redeem and Copy (setting "redeem_keys"). The page has no lasting
+			// class names; a game's row holds Humble's platform icons, marked
+			// "Steam", its name right after them, and its buttons: one showing
+			// the key (it copies it) once revealed. A row is the nearest box with
+			// buttons and only one game in it: a game with no buttons left (a key
+			// redeemed elsewhere) mustn't take its neighbour's.
+			const libraryItem = /^\/home\/library\/(content\/)?[0-9a-f-]{36}\/?$/i;
 			function processLibraryKeys() {
-				if (document.readyState !== "complete") return;
-				if (!getSetting("redeem_keys") || !location.pathname.startsWith("/home/library/content/")) return;
+				if (document.readyState !== "complete" || !libraryItem.test(location.pathname)) return;
 				const keys = [];
 				for (const icons of document.querySelectorAll('main [data-testid="platform-icons"]')) {
 					if (!icons.querySelector('[aria-label="Steam"]')) continue;
+					const nameBox = icons.nextElementSibling;
+					const shownName = (nameBox?.firstElementChild?.textContent ?? "").replace(/\s+/g, " ").trim();
+					if (!shownName) continue;
+					markKeyItemBadge(nameBox.firstElementChild, withoutRegions(shownName), "Humble library item, its name looked up on Steam");
 					let row = icons.parentElement;
 					while (row && row.tagName !== "MAIN" && !row.querySelector("button")) row = row.parentElement;
-					if (!row || row.tagName === "MAIN") continue;
+					if (!row || row.tagName === "MAIN" || row.querySelectorAll('[data-testid="platform-icons"]').length > 1) continue;
 					const key = [...row.querySelectorAll("button")].map((button) => button.textContent.trim()).find((text) => steamKeyPattern.test(text));
-					// The game's name is right after the platform icons.
-					if (key) keys.push({key, after: row, name: icons.nextElementSibling?.textContent ?? ""});
+					if (key) keys.push({key, after: row, name: shownName});
 				}
-				addRedeemButtons(keys, document.querySelector("main h1"), "bh_redeem_humble");
+				if (getSetting("redeem_keys")) addRedeemButtons(keys, document.querySelector("main h1"), "bh_redeem_humble");
 			}
 			redeemerRescan = processLibraryKeys;
 			// The row goes under the key's own row, on the right like the key,
@@ -5509,6 +5534,19 @@ Copyright 2026, SentaiBrad
 			/* The Steam button stays visible on any picture: a light edge and a
 			   shadow around Steam's dark icon. !important: shops style links and
 			   pictures broadly (sizes, borders, filters). */
+			/* Key page rows without a cover (markKeyItemBadge): the state in
+			   words, then the Steam button. Nothing shows until it's checked. */
+			bh-badge { display: flex; align-items: center; gap: 6px; width: fit-content; margin-top: 4px; font: bold 11px/1 Arial, sans-serif; letter-spacing: 0.08em; }
+			/* The words say it: no outline from the marking rules above. */
+			.bh_basic_style bh-badge.bh_key_item, bh-badge.bh_key_item.bh_key_item { outline: none !important; }
+			bh-badge::before { padding: 3px 6px; border-radius: 3px; }
+			bh-badge.bh_checked::before { content: "NOT OWNED"; border: 1px solid #8ea2b8; color: #c6d4df; }
+			bh-badge.bh_owned::before { content: "OWNED"; border: 0; background: #22e07a; color: #0f1924; }
+			bh-badge.bh_wished::before { content: "WISHLIST"; border: 0; background: #3db8ff; color: #0f1924; }
+			bh-badge.bh_ignored::before { content: "IGNORED"; border: 1px dashed #9a9a9a; background: none; color: #9a9a9a; }
+			bh-badge.bh_partial::before { content: "PARTLY OWNED"; border: 0; background: #c792ff; color: #0f1924; }
+			bh-badge.bh_pack::before { content: var(--bh-label); }
+			bh-badge .bh_steamlink img { width: 18px; height: 18px; }
 			.bh_steamlink {
 				display: inline-block;
 				box-sizing: content-box !important;
