@@ -81,7 +81,7 @@ On unless you switch it off (Settings → Stores → Steam key redeemer). On Fan
 - Keys you haven't revealed are left alone (revealing a key can't be undone), and GOG and other non-Steam keys get no button.
 - Steam allows about 10 failed tries an hour, then refuses every key for about an hour. When that happens, redeeming stops and the buttons wait the hour out instead of asking Steam again.
 
-**Do you already own it?** On Fanatical's order pages and Product Library, Steam games are marked on their cover (owned, wishlisted, ignored) before you redeem or even reveal the key; a cover with only the Steam button is a game you don't own. On Humble's library items, each Steam game gets a badge under its name: OWNED, WISHLIST, IGNORED or NOT OWNED. This looks up the game, never the key, so it doesn't count toward Steam's limit.
+**Do you already own it?** On Fanatical's order pages and Product Library, Steam games are marked on their cover (owned, wishlisted, ignored) before you redeem or even reveal the key; a cover with only the Steam button is a game you don't own. On Humble's Library list and its library items, each Steam game gets a badge under its name: OWNED, WISHLIST, IGNORED or NOT OWNED. This looks up the game, never the key, so it doesn't count toward Steam's limit.
 
 More stores will follow.
 

@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.113
+// @version         3.0.114
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://gg.deals/*
 // @match           *://isthereanydeal.com/*
@@ -2763,12 +2763,18 @@ Copyright 2026, SentaiBrad
 	// A game on a key page with no cover to mark (Humble's library rows): a
 	// badge right after `after` saying OWNED, WISHLIST, IGNORED or NOT OWNED,
 	// with the Steam button. Same lookups as markKeyItem; never filtered.
+	// A site that reuses its rows for other games (Humble's library list, as
+	// it's searched or sorted) gets the badge made again for the new name.
 	function markKeyItemBadge(after, name, source, find = () => resolveName(name)) {
-		if (after.nextElementSibling?.matches("bh-badge")) return;
+		const old = after.nextElementSibling?.matches("bh-badge") ? after.nextElementSibling : null;
+		if (old && old.dataset.bhName === name) return;
+		old?.remove();
 		const badge = document.createElement("bh-badge");
 		badge.className = "bh_key_item bh_already_processed";
+		badge.dataset.bhName = name;
 		after.after(badge);
 		find().then((match) => {
+			if (!badge.isConnected) return;
 			recordItem(name, source, match);
 			if (!match) {
 				badge.classList.add("bh_nomatch");
@@ -4218,7 +4224,10 @@ Copyright 2026, SentaiBrad
 			// the key (it copies it) once revealed. A row is the nearest box with
 			// buttons and only one game in it: a game with no buttons left (a key
 			// redeemed elsewhere) mustn't take its neighbour's.
-			const libraryItem = /^\/home\/library\/(content\/)?[0-9a-f-]{36}\/?$/i;
+			// The Library itself ("/home/library"): the same rows, as links to the
+			// items, with no keys; they get the badge too. Names there can end
+			// with the platform: "Atelier Lulua ~The Scion of Arland (Steam)".
+			const libraryItem = /^\/home\/library(\/(content\/)?[0-9a-f-]{36})?\/?$/i;
 			function processLibraryKeys() {
 				if (document.readyState !== "complete" || !libraryItem.test(location.pathname)) return;
 				const keys = [];
@@ -4227,7 +4236,7 @@ Copyright 2026, SentaiBrad
 					const nameBox = icons.nextElementSibling;
 					const shownName = (nameBox?.firstElementChild?.textContent ?? "").replace(/\s+/g, " ").trim();
 					if (!shownName) continue;
-					markKeyItemBadge(nameBox.firstElementChild, withoutRegions(shownName), "Humble library item, its name looked up on Steam");
+					markKeyItemBadge(nameBox.firstElementChild, withoutRegions(shownName.replace(/\s*\((steam|pc)\)\s*$/i, "")), "Humble library item, its name looked up on Steam");
 					let row = icons.parentElement;
 					while (row && row.tagName !== "MAIN" && !row.querySelector("button")) row = row.parentElement;
 					if (!row || row.tagName === "MAIN" || row.querySelectorAll('[data-testid="platform-icons"]').length > 1) continue;
