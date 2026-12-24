@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.0.115
+
+- **More games found on key pages.** On order and library pages (Fanatical, Humble), a game is one you bought, so a near name is now accepted when the exact one isn't on Steam: Humble's "Like a Dragon: Pirate in Hawaii" is Steam's "Like a Dragon: Pirate Yakuza in Hawaii", "The Bad Seed DLC" is "Dead Cells: The Bad Seed". Steam's title must hold all the name's words in order with at most two more, and only one title may fit that well. Listings still need the exact name.
+- **Names Steam's quick search misses.** When it finds nothing or only one result, Steam's full search is asked too: "Pocket Mirror ~ GoldenerTraum" (nothing quickly) is found, and "Sonic Origins Plus" (only the expansion's DLC quickly) is found as Steam's Sonic Origins Plus package.
+- **Editions are OWNED when you own the game and all its DLC.** "Teenage Mutant Ninja Turtles: Shredder's Revenge - Ultimate Edition" showed PARTLY OWNED when you owned everything in it, because a key's package isn't the one Steam's store sells. An edition now checks its game's DLC too. Editions saved before this are looked up once more.
+
 ## 3.0.114
 
 - **Humble's Library list shows what you own.** Each Steam game in the list at `/home/library` gets the same badge as on its own page: OWNED, WISHLIST, IGNORED or NOT OWNED, with the Steam button. "(Steam)" and regions at the end of a name are left out of the lookup, and a row Humble reuses for another game (searching, sorting, the tabs) gets its badge made again.

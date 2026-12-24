@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.114
+// @version         3.0.115
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://gg.deals/*
 // @match           *://isthereanydeal.com/*
@@ -966,6 +966,9 @@ Copyright 2026, SentaiBrad
 		for (const [key, entry] of Object.entries(entries)) {
 			const maxAge = (entry?.days ?? (entry?.match ? savedMatchDays : savedMissDays)) * 86400;
 			if (!entry || !(now - entry.time <= maxAge)) delete entries[key];
+			// Editions saved before 3.0.115 lack their game's DLC list (see
+			// classForMatch): looked up again.
+			else if ((entry.match?.edition || entry.match?.base) && !entry.match.dlc) delete entries[key];
 		}
 		return entries;
 	}
@@ -1073,7 +1076,8 @@ Copyright 2026, SentaiBrad
 
 	// The packages a game is sold in, e.g. F.E.A.R. (app 21090) is sold as
 	// "FEAR: Ultimate Shooter Edition" (package 4384) and "FEAR Collection" (12357).
-	// Resolves to [{appid: packageid, title}] or null on error.
+	// Resolves to [{appid: packageid, title}] or null on error; the list's
+	// `dlc` holds the game's DLC app IDs.
 	async function getSteamPackages(appid) {
 		// "basic,packages,package_groups" is the combination verified to return the
 		// package list; asking for package_groups alone returns an empty list.
@@ -1095,6 +1099,7 @@ Copyright 2026, SentaiBrad
 				if (sub.packageid && name) packages.push({appid: Number(sub.packageid), title: name});
 			}
 		}
+		packages.dlc = (details?.data?.dlc ?? []).map(Number).filter(Boolean);
 		return packages;
 	}
 
@@ -1117,14 +1122,20 @@ Copyright 2026, SentaiBrad
 		const appid = pickSteamMatch(title, candidates);
 		if (appid) { log("matched game", appid); return {result: {type: "app", id: appid}, cacheable: true}; }
 		// The quick search lists only a handful of results; when it's full, the
-		// exact name may be further down, so ask the full search too.
-		if (candidates.length >= 5) {
+		// exact name may be further down, so ask the full search too. Also when
+		// it finds next to nothing: it gives up on some names ("Pocket Mirror ~
+		// GoldenerTraum": none) that the full search finds, and the full search
+		// lists the game behind an edition ("Sonic Origins Plus": only the DLC
+		// quickly, "Sonic Origins" in full) for the package step below.
+		let fullResults = [];
+		if (candidates.length >= 5 || candidates.length < 2) {
 			const more = await searchSteamStore(title);
 			log("full search results:", more === null ? "ERROR" : more.slice(0, 10).map((c) => `${c.appid} ${c.title}`));
 			if (more === null) hadError = true;
 			else {
 				const found = pickSteamMatch(title, more);
 				if (found) { log("matched game", found); return {result: {type: "app", id: found}, cacheable: true}; }
+				fullResults = more.slice(0, 10);
 			}
 		}
 
@@ -1145,6 +1156,8 @@ Copyright 2026, SentaiBrad
 			}
 		};
 		addGames(candidates);
+		if (!games.length) addGames(fullResults);
+		const searchedCount = candidatesSeen.length;
 		if (!games.length && base && normalizeTitle(base) !== normalizeTitle(title)) {
 			const more = await searchSteamApps(base);
 			log("package fallback, searched", JSON.stringify(base), "->", more === null ? "ERROR" : more.map((c) => `${c.appid} ${c.title}`));
@@ -1170,16 +1183,20 @@ Copyright 2026, SentaiBrad
 		// Edition" finds nothing, "Tomb Raider" lists "Tomb Raider Game of the
 		// Year". Never by leaving the edition words out: "Borderlands 3 Ultimate
 		// Edition" isn't the plain "Borderlands 3" (that's the package step's).
-		if (candidatesSeen.length > candidates.length) {
-			const game = pickSteamMatch(title, candidatesSeen.slice(candidates.length), packageMatchAttempts);
+		if (candidatesSeen.length > searchedCount) {
+			const game = pickSteamMatch(title, candidatesSeen.slice(searchedCount), packageMatchAttempts);
 			if (game) { log("matched game from a shorter search", game); return {result: {type: "app", id: game}, cacheable: true}; }
 		}
 		log("games whose name starts the title:", games);
 		const packageTitle = withoutStandardEdition(title.trim());
+		// Each game's DLC, kept with an edition's match: owning the game and
+		// all its DLC is owning any edition of it (classForMatch).
+		const dlcOf = new Map();
 		for (const game of games.slice(0, 2)) {
 			const packages = await getSteamPackages(game);
 			log("packages of", game, "->", packages === null ? "ERROR" : packages.map((p) => `${p.appid} ${p.title}`));
 			if (packages === null) { hadError = true; continue; }
+			dlcOf.set(game, packages.dlc);
 			let packageid = pickSteamMatch(packageTitle, packages, packageMatchAttempts);
 			// The same edition under Steam's own name for the game: the store's
 			// "Evil Genius 2: World Domination Deluxe Edition" is Steam's "Evil
@@ -1191,7 +1208,7 @@ Copyright 2026, SentaiBrad
 			}
 			// The game is kept with the package: owning the game but not this
 			// edition marks it partly owned.
-			if (packageid) { log("matched package", packageid, "of game", game); return {result: {type: "sub", id: packageid, base: game}, cacheable: true}; }
+			if (packageid) { log("matched package", packageid, "of game", game); return {result: {type: "sub", id: packageid, base: game, dlc: packages.dlc}, cacheable: true}; }
 		}
 		// A store's own edition of a game ("Paradise Killer: Perfect 25 Edition",
 		// "Marvel's Spider-Man 2 - Digital Deluxe Edition") that Steam doesn't
@@ -1203,7 +1220,12 @@ Copyright 2026, SentaiBrad
 			const keys = [base, plain].map((name) => normalizeTitle(spellGreek(name)));
 			const game = candidatesSeen.find((c) => keys.includes(normalizeTitle(spellGreek(c.title))));
 			const standard = packageTitle !== title.trim();
-			if (game) { log(standard ? "standard edition of game" : "edition of game", game.appid); return {result: standard ? {type: "app", id: game.appid} : {type: "app", id: game.appid, edition: true}, cacheable: true}; }
+			if (game && standard) { log("standard edition of game", game.appid); return {result: {type: "app", id: game.appid}, cacheable: true}; }
+			if (game) {
+				const dlc = dlcOf.get(game.appid) ?? (await getSteamPackages(game.appid))?.dlc;
+				if (dlc) { log("edition of game", game.appid, "DLC", dlc); return {result: {type: "app", id: game.appid, edition: true, dlc}, cacheable: true}; }
+				hadError = true;
+			}
 		}
 		if (hadError) { log("no match, but a request failed: not saved, will be tried again"); throw lookupFailed; }
 		log("no match (saved as a miss for 1 day)");
@@ -1291,6 +1313,43 @@ Copyright 2026, SentaiBrad
 		if (!matches.some(Boolean)) return null;
 		const members = matches.map((found, i) => ({...(found ?? {type: "unknown", id: 0}), name: parts[i]}));
 		return {type: "pack", members};
+	}
+
+	// A game on a store's key page (an order, a library) is one you bought, so
+	// when its name isn't found as it's written, a near name is taken: a store
+	// can drop a word ("Like a Dragon: Pirate in Hawaii" is Steam's "Like a
+	// Dragon: Pirate Yakuza in Hawaii") or the game a DLC is for ("The Bad Seed
+	// DLC" is "Dead Cells: The Bad Seed"). The Steam title must hold all the
+	// name's words in order, with at most two more; the one with the fewest
+	// more, if no other has as few. Never used for listings, where it could
+	// mark the wrong game.
+	async function resolveOwnedName(name) {
+		const match = await resolveName(name);
+		if (match) return match;
+		const plain = name.replace(/\s+dlc\s*$/i, "").trim();
+		const wanted = normalizeTitle(spellGreek(plain)).split(" ").filter(Boolean);
+		if (wanted.length < 2) return null;
+		return cachedLookup("near " + wanted.join(" "), `near name for ${JSON.stringify(name)}`, async () => {
+			const quick = await searchSteamApps(plain);
+			const full = await searchSteamStore(plain);
+			if (quick === null && full === null) throw lookupFailed;
+			const holdsInOrder = (words) => {
+				let at = 0;
+				for (const word of words) if (word === wanted[at]) at++;
+				return at === wanted.length;
+			};
+			const near = new Map();
+			for (const c of [...(quick ?? []), ...(full ?? [])]) {
+				const words = normalizeTitle(spellGreek(c.title)).split(" ").filter(Boolean);
+				const more = words.length - wanted.length;
+				if (more >= 1 && more <= 2 && holdsInOrder(words)) near.set(c.appid, {more, title: c.title});
+			}
+			const fewest = Math.min(...[...near.values()].map((c) => c.more));
+			const best = [...near.entries()].filter(([, c]) => c.more === fewest);
+			debugLog.add("lookup", `near name for ${JSON.stringify(name)}: ${[...near.entries()].map(([id, c]) => `${id} ${c.title}`).join(", ") || "none"}`);
+			if (best.length !== 1) return {result: null, cacheable: quick !== null && full !== null};
+			return {result: {type: "app", id: best[0][0]}, cacheable: true};
+		});
 	}
 
 	// How often each element's lookup was tried again after failing.
@@ -1644,15 +1703,19 @@ Copyright 2026, SentaiBrad
 
 	// An edition found by name (a Steam package of a game, match.base) that
 	// isn't owned, while its game is, is partly owned: "STARFIELD - Premium
-	// Edition" when you own STARFIELD.
+	// Edition" when you own STARFIELD. Unless you own all the game's DLC too
+	// (match.dlc): then you have all an edition can hold ("Teenage Mutant Ninja
+	// Turtles: Shredder's Revenge - Ultimate Edition" redeemed from a key,
+	// whose package isn't the store's).
 	function classForMatch(match) {
+		const ownsEveryDlc = () => Array.isArray(match.dlc) && match.dlc.every((app) => getClassForAppId(app) === "bh_owned");
 		if (match.type === "app") {
 			const css = getClassForAppId(match.id);
-			return match.edition && css === "bh_owned" ? "bh_partial" : css;
+			return match.edition && css === "bh_owned" && !ownsEveryDlc() ? "bh_partial" : css;
 		}
 		if (match.type === "sub") {
 			const css = getClassForSubId(match.id);
-			if (css !== "bh_owned" && match.base && getClassForAppId(match.base) === "bh_owned") return "bh_partial";
+			if (css !== "bh_owned" && match.base && getClassForAppId(match.base) === "bh_owned") return ownsEveryDlc() ? "bh_owned" : "bh_partial";
 			return css;
 		}
 		return "";
@@ -2750,7 +2813,7 @@ Copyright 2026, SentaiBrad
 	// is involved, only the name or the store's Steam ID. The filter never
 	// hides it (isFilterableCard): it's something you bought. `find` resolves
 	// to the match, when the store knows more than the name.
-	function markKeyItem(cover, name, source, find = () => resolveName(name)) {
+	function markKeyItem(cover, name, source, find = () => resolveOwnedName(name)) {
 		forgetRedrawnCover(cover, name);
 		if (cover.classList.contains("bh_already_processed")) return;
 		cover.classList.add("bh_key_item", "bh_already_processed", "bh_keyshop_card");
@@ -2765,7 +2828,7 @@ Copyright 2026, SentaiBrad
 	// with the Steam button. Same lookups as markKeyItem; never filtered.
 	// A site that reuses its rows for other games (Humble's library list, as
 	// it's searched or sorted) gets the badge made again for the new name.
-	function markKeyItemBadge(after, name, source, find = () => resolveName(name)) {
+	function markKeyItemBadge(after, name, source, find = () => resolveOwnedName(name)) {
 		const old = after.nextElementSibling?.matches("bh-badge") ? after.nextElementSibling : null;
 		if (old && old.dataset.bhName === name) return;
 		old?.remove();
