@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.115
+// @version         3.0.116
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://gg.deals/*
 // @match           *://isthereanydeal.com/*
@@ -2655,8 +2655,9 @@ Copyright 2026, SentaiBrad
 	// shapes of a mystery product ("3 x Deluxe Mystery", "GOTY Mystery",
 	// "Random Steam Key", "Mystery Box", "Football Manager 27 EU or Mystery"),
 	// since games use the words too ("Trine 4: … Melody of Mystery", "Lost In
-	// Random").
-	const mysteryProduct = /^\d+\s*x\b|\bor\s+(mystery|random)\b|\b(premium|deluxe|diamond|goty|master|challenger|pro|starter|gold|silver|platinum|ultimate|legendary|epic|elite|vip|aaa|indie)\s+(mystery|random)\b|\b(mystery|random)(\s+(steam|pc))?(\s+cd)?\s+(keys?|box|bundle|games?|pack)\b|^(mystery|random)$/i;
+	// Random"). G2A's count their keys at the end: "Grand Random 1 Key",
+	// "Random ELITE 5 Keys", "GOTY TIER Random by Gaming4you 5 Keys".
+	const mysteryProduct = /\b(mystery|random)\b.*\s\d+\s+keys?\s*$|^\d+\s*x\b|\bor\s+(mystery|random)\b|\b(premium|deluxe|diamond|goty|master|challenger|pro|starter|gold|silver|platinum|ultimate|legendary|epic|elite|vip|aaa|indie)\s+(mystery|random)\b|\b(mystery|random)(\s+(steam|pc))?(\s+cd)?\s+(keys?|box|bundle|games?|pack)\b|^(mystery|random)$/i;
 	function isNotAGame(name) {
 		return mysteryProduct.test(name) || /\b(gift card|wallet|top-?up|robux|v-bucks|diamonds|game pass|subscription|membership)\b/i.test(name);
 	}
@@ -2692,7 +2693,7 @@ Copyright 2026, SentaiBrad
 	// the sites in regionTagSites. Only a clear "no" counts: titles with no
 	// region, Global, ROW (each shop means something else by it) and border
 	// cases (EU for the UK or Switzerland, NA for Mexico) are left alone.
-	const regionTagSites = ["gamivo.com", "kinguin.net", "eneba.com", "gameseal.com", "difmark.com", "hrkgame.com"];
+	const regionTagSites = ["gamivo.com", "kinguin.net", "eneba.com", "gameseal.com", "difmark.com", "hrkgame.com", "g2a.com"];
 	const regionGroups = (() => {
 		const eu = "AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE IS LI NO";
 		const latam = "AR BO BR CL CO CR CU DO EC SV GT HN MX NI PA PY PE PR UY VE";
@@ -3255,7 +3256,7 @@ Copyright 2026, SentaiBrad
 		"digiphile.co": {lists: "n/a", gamePage: "n/a", bundles: "yes", pageFill: "n/a", region: "?"},
 		"eneba.com": {lists: "yes", gamePage: "yes", bundles: "n/a", region: "no"},
 		"fanatical.com": {lists: "yes", gamePage: "yes", bundles: "yes", region: "no"},
-		"g2a.com": {lists: "?", gamePage: "?", bundles: "?", pageFill: "?", region: "?"},
+		"g2a.com": {lists: "yes", gamePage: "?", bundles: "?", pageFill: "?", region: "?"},
 		"gameboost.com": {lists: "yes", gamePage: "yes", bundles: "n/a", pageFill: "no", region: "?"},
 		"gameseal.com": {lists: "yes", gamePage: "yes", bundles: "n/a"},
 		"gamivo.com": {lists: "yes", gamePage: "yes", bundles: "n/a", pageFill: "no"},
@@ -3864,11 +3865,35 @@ Copyright 2026, SentaiBrad
 			// It's not reliable and doesn't work properly.
 		},
 		"g2a.com": function() {
-			// Steam links in product cards (guessed selectors, never checked live).
+			// Listings, the home page's rows and the cart: no Steam IDs anywhere,
+			// matched by name. Each product's picture has the whole title in its
+			// alt ("Dirt Town PC Steam Gift GLOBAL"); products for other launchers
+			// and non-games (Windows keys, gift cards, menu pictures) are left
+			// alone. The card is the product's box (`data-animation`, G2A's
+			// "unibox") or its list item; the cover is the picture's box. The cart
+			// keeps a hidden copy of each product for phones, marked the same.
+			// Class names are styling (Tailwind) or generated, so only the alt,
+			// the boxes and G2A's product addresses ("…-i10000517052002") are used.
 			document.body.classList.add("bh_basic_style");
-			watchAllForChanges("body", () =>
-				markBySteamHref("body", "[class*='tile'], [class*='card'], article, li")
-			, 2000);
+			const productLink = 'a[href*="-i1000"]';
+			function processG2A() {
+				const pictures = [...document.querySelectorAll("img[alt]")].filter((image) => /\bsteam\s+(cd\s+)?(key|gift)\b/i.test(image.alt));
+				noteRule("G2A product pictures named \"… Steam Key/Gift …\"", pictures.length);
+				for (const image of pictures) {
+					const card = image.closest("[data-animation], li");
+					const cover = image.parentElement;
+					if (!card || !cover || cover.classList.contains("bh_already_processed") || card.classList.contains("bh_already_processed")) continue;
+					// A box holding several products is a row, not a card.
+					if (new Set([...card.querySelectorAll(productLink)].map((link) => link.pathname)).size > 1) continue;
+					const name = keyShopGameName(image.alt.trim());
+					if (!name) continue;
+					markKeyShopCard(card, cover, name, "G2A picture title, looked up on Steam", image.alt.trim());
+				}
+			}
+			// A link's ::after covers the whole card (layer 1) and opens the
+			// product; the Steam button goes above it.
+			GM_addStyle(".bh_keyshop_card .bh_steamlink { z-index: 3 !important; }");
+			watchAllForChanges("body", processG2A, 2000);
 		},
 		"gameboost.com": function() {
 			// Key listings and game pages (the game on its cover): matched by name. No Steam IDs anywhere;

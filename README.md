@@ -56,7 +56,7 @@ Updates are picked up automatically from this repository.
 | SteamGifts | Steam links, images or IDs on the page | Carried over from 2.x, not yet checked in 3.0 (its bot check stopped testing) |
 | HRK Game | Game title, looked up on Steam (keys for any launcher or console, checked against your Steam library) | Working on product pages and their recommended and other-edition cards; store listings not yet checked |
 | Tiltify | Steam links on the game cards | Working on Jingle Jam's games collection (`jinglejam.tiltify.com`); loads on every Tiltify subdomain, other pages not yet checked |
-| G2A | Steam links on the page | Not working; to be checked and rewritten |
+| G2A | Game title, looked up on Steam (Steam keys and gifts) | Working on listings, the home page and the cart; product pages and key pages not yet handled |
 
 ## The corner panel
 

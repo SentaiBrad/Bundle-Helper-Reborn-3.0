@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.116
+
+- **G2A is marked.** The old rule looked for Steam links G2A doesn't have, so nothing was marked. Listings, the home page's rows and the cart now mark each Steam key and gift by its name (G2A names every product's picture "… PC Steam Key GLOBAL"), with the Steam button bottom-right of the picture. Steam accounts, other launchers, random keys ("Grand Random 1 Key", "Random ELITE 5 Keys") and non-games are left alone. G2A is also one of the shops that tag OUT OF REGION keys and can hide them. Product pages and G2A's key pages aren't handled yet.
+- **Random keys counted at the end** ("… Random … 5 Keys") are no longer looked up as games, on every key shop.
+
 ## 3.0.115
 
 - **More games found on key pages.** On order and library pages (Fanatical, Humble), a game is one you bought, so a near name is now accepted when the exact one isn't on Steam: Humble's "Like a Dragon: Pirate in Hawaii" is Steam's "Like a Dragon: Pirate Yakuza in Hawaii", "The Bad Seed DLC" is "Dead Cells: The Bad Seed". Steam's title must hold all the name's words in order with at most two more, and only one title may fit that well. Listings still need the exact name.
