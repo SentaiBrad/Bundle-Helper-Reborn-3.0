@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.119
+// @version         3.0.120
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://gg.deals/*
 // @match           *://isthereanydeal.com/*
@@ -1688,7 +1688,9 @@ Copyright 2026, SentaiBrad
 	//   owns some       -> partial, "OWNED 3/7", plus " · WISH 2" if any are wishlisted
 	//   owns none, some wishlisted -> wished (dashed frame), "WISHLIST 2/7"
 	//   all ignored     -> ignored, "IGNORED 7/7"
-	function packState(members) {
+	//   a whole bundle on a list of bundles (`bundle`), none of the above
+	//                   -> a grey "OWNED 0/7" band, no frame (bh_none)
+	function packState(members, bundle = false) {
 		const total = members.length;
 		const count = (css) => members.filter((member) => classForMatch(member) === css).length;
 		const owned = count("bh_owned");
@@ -1698,7 +1700,23 @@ Copyright 2026, SentaiBrad
 		if (owned) return {css: "bh_partial", label: `OWNED ${owned}/${total}` + (wished ? ` · WISH ${wished}` : "")};
 		if (wished) return {css: "bh_wished", label: `WISHLIST ${wished}/${total}`};
 		if (total && ignored === total) return {css: "bh_ignored", label: `IGNORED ${ignored}/${total}`};
+		if (bundle && total) return {css: "bh_none", label: `OWNED 0/${total}`};
 		return {css: "", label: ""};
+	}
+
+	// A whole bundle on a list of bundles (Fanatical's, Humble's), as a pack
+	// of its games for packState, each game counted once: Fanatical lists a
+	// game again in every tier that has it.
+	function asBundle(match) {
+		if (!match) return null;
+		const seen = new Set();
+		const members = (match.type === "pack" ? match.members : [match]).filter((member) => {
+			const key = member.type === "unknown" ? `?${member.name}` : `${member.type}:${member.id}`;
+			if (seen.has(key)) return false;
+			seen.add(key);
+			return true;
+		});
+		return {type: "pack", members, bundle: true};
 	}
 
 	// An edition found by name (a Steam package of a game, match.base) that
@@ -1721,7 +1739,7 @@ Copyright 2026, SentaiBrad
 		return "";
 	}
 
-	const markingClasses = ["bh_owned", "bh_wished", "bh_ignored", "bh_partial", "bh_pack"];
+	const markingClasses = ["bh_owned", "bh_wished", "bh_ignored", "bh_partial", "bh_pack", "bh_none"];
 
 	// The lookup result each marked element was marked from, so its marking can
 	// be applied again when fresh Steam data arrives. A WeakMap, so nothing is
@@ -1747,7 +1765,7 @@ Copyright 2026, SentaiBrad
 		element.style.removeProperty("--bh-label");
 		let css;
 		if (match.type === "pack") {
-			const state = packState(match.members);
+			const state = packState(match.members, match.bundle);
 			css = state.css;
 			if (css) {
 				element.classList.add("bh_pack");
@@ -2615,6 +2633,27 @@ Copyright 2026, SentaiBrad
 			const pack = await packFromContents(products, nested);
 			const missing = countMissingMembers(pack);
 			debugLog.add("lookup", `Fanatical product ${slug}: ${pack?.members.length ?? 0} Steam games inside${missing ? `, ${missing} not found` : ""}`);
+			return {result: pack, cacheable: true, days: packSaveDays(pack)};
+		});
+	}
+
+	// A pick-and-mix bundle's games, from its own data (products[]), as a
+	// pack. Resolves to null when it lists none.
+	function lookupFanaticalPickAndMix(slug, nested = false) {
+		return cachedLookup(`fanatical-pick-and-mix:${slug}`, `Fanatical pick-and-mix ${slug}`, async () => {
+			let data;
+			try {
+				requestCounts.fanatical++;
+				const response = await fetch(`/api/pick-and-mix/${encodeURIComponent(slug)}/en`);
+				if (!response.ok) throw new Error(`HTTP ${response.status}`);
+				data = await response.json();
+			} catch (error) {
+				debugLog.add("lookup", `Fanatical pick-and-mix ${slug}: request failed (${error}), will retry next visit`);
+				return {result: null, cacheable: false};
+			}
+			const pack = await packFromContents((data?.products ?? []).map(fanaticalProduct), nested);
+			const missing = countMissingMembers(pack);
+			debugLog.add("lookup", `Fanatical pick-and-mix ${slug}: ${pack?.members.length ?? 0} Steam games inside${missing ? `, ${missing} not found` : ""}`);
 			return {result: pack, cacheable: true, days: packSaveDays(pack)};
 		});
 	}
@@ -3669,9 +3708,12 @@ Copyright 2026, SentaiBrad
 				window.addEventListener("load", guard("Fanatical data fallback", startFallbackTimer));
 			}
 
+			// The bundle list's own sections ("/bundle/games", "/bundle/all", …)
+			// aren't a bundle.
+			const bundleListSections = /^(all|games|mystery|books|other|software|comics)$/;
 			function pageDataUrl() {
 				const parts = location.pathname.match(/^\/[^/]+\/(bundle|pick-and-mix|game)\/([^/]+)/);
-				if (!parts) return null;
+				if (!parts || (parts[1] === "bundle" && bundleListSections.test(parts[2]))) return null;
 				const api = parts[1] === "pick-and-mix" ? "pick-and-mix" : "products-group";
 				return `/api/${api}/${parts[2]}/en`;
 			}
@@ -3780,13 +3822,20 @@ Copyright 2026, SentaiBrad
 			// game with its DLC) is the games inside it, from its own product data,
 			// as a pack. Left unmarked, the filter couldn't tell what it is, and
 			// "Wishlist only" left these cards alone while hiding everything else.
+			// Pick-and-mix bundles too ("/pick-and-mix/<slug>": their games from
+			// that bundle's own data). Marked like a pack: "OWNED 3/7", and a grey
+			// "OWNED 0/7" when you own none (asBundle), each game counted once.
 			function markListedBundle(card, name) {
-				const slug = /\/bundle\/([^/?#]+)/.exec(card.querySelector("a[href*='/bundle/']")?.getAttribute("href") ?? "")?.[1];
+				const href = card.querySelector(bundleLinkSelector)?.getAttribute("href") ?? "";
+				const [, kind, slug] = /\/(bundle|pick-and-mix)\/([^/?#]+)/.exec(href) ?? [];
 				if (!slug) return;
 				card.classList.add("bh_already_processed");
 				const picture = cardPicture.get(card);
 				const source = "Fanatical bundle on a listing: the games inside it, from its product data";
-				resolveProduct({name, contents: (nested) => lookupFanaticalContents(slug, nested)}).then((match) => {
+				const contents = kind === "pick-and-mix" ? (nested) => lookupFanaticalPickAndMix(slug, nested) : (nested) => lookupFanaticalContents(slug, nested);
+				// A mystery bundle lists no games, and its name is no game.
+				resolveProduct({name: isNotAGame(name) ? "" : name, contents}).then((found) => {
+					const match = asBundle(found);
 					recordItem(name || slug, source, match);
 					if (!cardShows(card, picture)) return;
 					if (!match) {
@@ -4379,6 +4428,60 @@ Copyright 2026, SentaiBrad
 				}
 			}
 
+			// The bundle lists ("/bundles", "/games", "/software"): each bundle's
+			// card gets how many of its games you own ("OWNED 3/7", a grey
+			// "OWNED 0/7" for none), as on its own page. The list has no games,
+			// so each bundle's page is fetched once (Humble writes its game
+			// cards into the page's HTML) and its games looked up by name like
+			// on that page; the result is saved like any lookup. Book bundles
+			// are left alone: books aren't on Steam.
+			const humbleBundleLink = 'a[data-testid="product-link"][href*="/games/"], a[data-testid="product-link"][href*="/software/"], a[data-testid="product-link"][href*="/books/"]';
+			function lookupHumbleBundle(path) {
+				return cachedLookup(`humble-bundle:${path}`, `Humble bundle ${path}`, async () => {
+					let html;
+					try {
+						const response = await fetch(path, {credentials: "omit"});
+						if (!response.ok) throw new Error(`HTTP ${response.status}`);
+						html = await response.text();
+					} catch (error) {
+						debugLog.add("lookup", `Humble bundle ${path}: request failed (${error}), will retry next visit`);
+						return {result: null, cacheable: false};
+					}
+					const page = new DOMParser().parseFromString(html, "text/html");
+					const names = [...new Set([...page.querySelectorAll(`${bundleCardSelector} [data-testid="product-thumbnail"] img`)].map((img) => img.alt.trim()).filter(Boolean))];
+					const members = [];
+					for (const name of names) {
+						const found = await resolveName(name);
+						if (found?.type === "pack") members.push(...found.members);
+						else members.push(found ? {...found, name} : {type: "unknown", id: 0, name});
+					}
+					const pack = members.length ? {type: "pack", members} : null;
+					const missing = countMissingMembers(pack);
+					debugLog.add("lookup", `Humble bundle ${path}: ${names.length} games inside${missing ? `, ${missing} not found on Steam` : ""}`);
+					return {result: pack, cacheable: true, days: packSaveDays(pack)};
+				});
+			}
+			function processBundleList() {
+				if (document.readyState !== "complete") return;
+				const cards = [...document.querySelectorAll('main [data-testid="product-card"]:not(.bh_already_processed)')].filter((card) => card.querySelector(humbleBundleLink));
+				for (const card of cards) {
+					const link = card.querySelector(humbleBundleLink);
+					const thumbnail = card.querySelector('[data-testid="product-thumbnail"]');
+					const path = new URL(link.href, location.href).pathname;
+					if (!thumbnail || path.startsWith("/books/")) continue;
+					card.classList.add("bh_already_processed");
+					const name = card.querySelector('[data-testid="product-card-footer"] a[data-testid="product-link"]')?.textContent.trim() || path;
+					const source = "Humble bundle on a list: the games on its page, looked up on Steam";
+					lookupHumbleBundle(path).then((found) => {
+						const match = asBundle(found);
+						recordItem(name, source, match);
+						if (!match) return;
+						makeCard(thumbnail);
+						markMatch(card, match, (button) => thumbnail.appendChild(button));
+					}).catch(onLookupError(card, name, source));
+				}
+			}
+
 			// Choice titles can add the DLC that comes with the game ("Mafia: The
 			// Old Country + 2 DLC Packs"); the game is what's looked up. Offers
 			// that aren't games ("IGN Plus Subscription", "Get One Month of IGN
@@ -4395,6 +4498,8 @@ Copyright 2026, SentaiBrad
 			function processChoiceCards() {
 				noteRule("Humble Choice cards ([data-testid=product-card])", document.querySelectorAll('[data-testid="product-card"]').length);
 				for (const card of document.querySelectorAll('[data-testid="product-card"]:not(.bh_already_processed)')) {
+					// Bundles on the bundle lists use the same card (processBundleList).
+					if (card.querySelector(humbleBundleLink)) continue;
 					const thumbnail = card.querySelector('[data-testid="product-thumbnail"]');
 					const title = card.querySelector('[data-testid="product-card-footer"]')?.firstElementChild?.textContent.trim();
 					if (!thumbnail || !title) continue;
@@ -4462,6 +4567,7 @@ Copyright 2026, SentaiBrad
 
 			const processPage = () => {
 				processBundleCards();
+				processBundleList();
 				processChoiceCards();
 				processStorePage();
 				processLibraryKeys();
@@ -5769,6 +5875,10 @@ Copyright 2026, SentaiBrad
 			.bh_partial { --bh-color: var(--bh-color-partial); --bh-outline-style: solid;  --bh-label: "PARTIAL"; }
 			/* A pack with wishlisted games but none owned. */
 			.bh_pack.bh_wished { --bh-outline-style: dashed; }
+			/* A bundle on a list of bundles with none of its games owned: the
+			   count on a grey band, no frame. */
+			.bh_none { --bh-color: #3a424d; --bh-label-text-color: #e8edf2; }
+			.bh_none bh-label { display: block; }
 			.bh_basic_style .bh_owned,
 			.bh_basic_style .bh_wished,
 			.bh_basic_style .bh_ignored,

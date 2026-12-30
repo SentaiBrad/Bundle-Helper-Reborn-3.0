@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.120
+
+- **Lists of bundles show how many of each bundle's games you own.** On Fanatical's bundle lists (`/bundle/games`, `/bundle/all`, …) and Humble's (`/bundles`, `/games`, `/software`), each bundle's card gets the pack band: "OWNED 11/27 · WISH 3", and a grey "OWNED 0/25" when you own none of them. Its Steam button lists the games. Each game counts once, even when a bundle has it in several tiers. Fanatical's lists didn't mark bundles at all (the script took "games" in the address for a bundle's name), and pick-and-mix bundles are counted too. Humble's list shows no games, so each bundle's page is read once and its games looked up like on that page; the result is saved like any lookup. Mystery and book bundles are left alone.
+- **Humble's bundle lists:** bundle names are no longer looked up as if they were games.
+
 ## 3.0.119
 
 - **Bundle pages sort your games too.** As on Fanatical's pick-and-mix, wishlisted games go first and owned ones last, now on Fanatical's bundle pages, Humble bundles, IndieGala bundles, Digiphile collections, Green Man Gaming bundles and Tiltify's games collections (Jingle Jam). Each tier is sorted on its own, so tiers stay together. Only the order on screen changes; nothing is moved in the page. Store listings, search results and carousels keep the site's order.

@@ -60,6 +60,8 @@ Updates are picked up automatically from this repository.
 
 **Bundle pages are sorted for you:** on Fanatical's bundle and pick-and-mix pages, Humble bundles, IndieGala bundles, Digiphile collections, Green Man Gaming bundles and Tiltify's games collections, wishlisted games come first and owned ones last, each tier on its own. Store listings and search results keep the site's order.
 
+**Lists of bundles show what you own of each:** on Fanatical's and Humble's bundle lists, each bundle's card shows how many of its games you own ("OWNED 11/27 · WISH 3", or a grey "OWNED 0/25"), and its Steam button lists the games.
+
 ## The corner panel
 
 A small panel in the bottom corner shows when your Steam data was last fetched, how many apps you own, have wishlisted and ignored, and what was marked on the current page.
