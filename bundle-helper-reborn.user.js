@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.116
+// @version         3.0.117
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://gg.deals/*
 // @match           *://isthereanydeal.com/*
@@ -3225,6 +3225,65 @@ Copyright 2026, SentaiBrad
 		redeemEntries.clear();
 	}
 
+	// Revealed keys on any other site (Kinguin's checkout and key windows, and
+	// the other key shops'), for sites without a key rule of their own: an
+	// element whose whole text is a key, or a field holding one. Its box is
+	// the largest element around it showing nothing but the key (Kinguin's
+	// bordered box with its copy icon); the buttons go under it. The product
+	// is the nearest box around that holding a heading and no other key; the
+	// key is used only when that box says "Steam" ("Platform: Steam", "… PC
+	// Steam CD Key"), so a console or other launcher's key is never sent to
+	// Steam. The heading names the game for Copy, and gets the ownership
+	// badge (markKeyItemBadge).
+	function findShopKeys() {
+		const found = [];
+		const seen = new Set();
+		const isKey = (text) => text.length >= 17 && text.length <= 29 && steamKeyPattern.test(text);
+		const walker = document.createTreeWalker(document.body, 4); // NodeFilter.SHOW_TEXT
+		const places = [];
+		for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+			const text = node.nodeValue.trim();
+			if (isKey(text) && node.parentElement) places.push([node.parentElement, text]);
+		}
+		for (const field of document.querySelectorAll("input")) {
+			const text = (field.value ?? "").trim();
+			if (isKey(text)) places.push([field, text]);
+		}
+		for (const [element, key] of places) {
+			if (element.closest("bundle-helper, .bh_redeem, script, style, textarea")) continue;
+			let box = element;
+			while (box.parentElement && box.parentElement !== document.body && box.parentElement.textContent.trim() === (element.matches("input") ? "" : key) && !box.parentElement.querySelector("h1, h2, h3, h4")) box = box.parentElement;
+			if (seen.has(box)) continue;
+			seen.add(box);
+			let product = box.parentElement;
+			let heading = null;
+			for (let level = 0; product && product !== document.body && level < 10; level++, product = product.parentElement) {
+				const keysInside = [...product.querySelectorAll("*")].filter((e) => !e.children.length && isKey(e.textContent.trim())).length + [...product.querySelectorAll("input")].filter((f) => isKey((f.value ?? "").trim())).length;
+				if (keysInside > 1) { product = null; break; }
+				// The product's title ("… PC Steam CD Key") over a window's own
+				// heading ("VIEW YOUR PRODUCT"); else the last heading before
+				// the key.
+				const headings = [...product.querySelectorAll("h1, h2, h3, h4")].filter((h) => !h.closest("bundle-helper"));
+				heading = headings.find((h) => keyTypeGameName(h.textContent.replace(/\s+/g, " ").trim())) ?? headings.filter((h) => h.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).pop() ?? headings[0] ?? null;
+				if (heading) break;
+			}
+			if (!product || !heading || !/\bsteam\b/i.test(product.textContent)) continue;
+			const title = heading.textContent.replace(/\s+/g, " ").trim();
+			found.push({key, after: box, heading, title, name: keyShopGameName(title) || withoutRegions(title)});
+		}
+		return found;
+	}
+
+	function processShopKeys() {
+		if (!getSetting("redeem_keys")) return;
+		const keys = findShopKeys();
+		if (!keys.length) return;
+		for (const {heading, name} of keys) {
+			if (name) markKeyItemBadge(heading, name, "store's key, its game's name looked up on Steam");
+		}
+		addRedeemButtons(keys.map(({key, after, name}) => ({key, after, name})), document.querySelector("h1"));
+	}
+
 	//////////////////////////////////////////////////
 	// The baseline: the features every site should have, wherever it has that
 	// kind of page. The code differs per site; the features must not.
@@ -5590,6 +5649,12 @@ Copyright 2026, SentaiBrad
 			handler();
 		} catch (error) {
 			recordError(`${hostname} handler`, error);
+		}
+		// Sites without a key rule of their own (Fanatical's and Humble's
+		// set redeemerRescan): revealed Steam keys anywhere on the page.
+		if (!redeemerRescan) {
+			redeemerRescan = processShopKeys;
+			watchAllForChanges("body", processShopKeys, 2000);
 		}
 	}
 
