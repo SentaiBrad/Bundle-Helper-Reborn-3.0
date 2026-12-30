@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.121
+// @version         3.0.122
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://gg.deals/*
 // @match           *://isthereanydeal.com/*
@@ -288,7 +288,10 @@ Copyright 2026, SentaiBrad
 		};
 	}
 
-	const activeMutationObservers = [];
+	// The scans watching each root node. One observer per root serves them all,
+	// so a site's changes are read once however many scans watch for them.
+	const watchedRoots = new Map();
+	let pageWatchers = 0;
 
 	// The script's own changes (its bh_ classes, frames, labels, Steam buttons,
 	// the panel) don't need a new scan; every change the site makes does.
@@ -304,7 +307,7 @@ Copyright 2026, SentaiBrad
 		if (record.type === "childList") {
 			// Marking taken away counts too: a site that redraws a cover drops
 			// its frame, label and Steam button, and the next scan puts them back.
-			return [...record.addedNodes].some((node) => !isOwnNode(node)) || record.removedNodes.length > 0;
+			return record.removedNodes.length > 0 || [...record.addedNodes].some((node) => !isOwnNode(node));
 		}
 		if (record.attributeName === "class") {
 			return withoutOwnClasses(record.oldValue) !== withoutOwnClasses(record.target.getAttribute("class"));
@@ -328,18 +331,22 @@ Copyright 2026, SentaiBrad
 			scanStats.slowest_ms = Math.max(scanStats.slowest_ms, took);
 		}, interval);
 		func();
-		const observer = new MutationObserver((records) => {
-			if (records.some(isSiteChange)) func();
-		});
-		observer.observe(rootNode, {
+		pageWatchers++;
+		if (watchedRoots.has(rootNode)) {
+			watchedRoots.get(rootNode).push(func);
+			return;
+		}
+		const scans = [func];
+		watchedRoots.set(rootNode, scans);
+		new MutationObserver((records) => {
+			if (records.some(isSiteChange)) scans.forEach((scan) => scan());
+		}).observe(rootNode, {
 			subtree: true,
 			childList: true,
 			attributes: true,
 			attributeOldValue: true,
 			characterData: false,
 		});
-		activeMutationObservers.push(observer);
-		return observer;
 	}
 
 	// watchForChanges() for every element matching the CSS selector.
@@ -347,6 +354,14 @@ Copyright 2026, SentaiBrad
 		for (const root of document.querySelectorAll(rootSelector)) {
 			watchForChanges(root, callback, interval);
 		}
+	}
+
+	// The elements matching the CSS selector that no scan has handled yet. The
+	// debug report gets how many match in all, under `rule` (see noteRule).
+	function newItems(rule, selector) {
+		const all = document.querySelectorAll(selector);
+		noteRule(rule, all.length);
+		return [...all].filter((element) => !element.classList.contains("bh_already_processed"));
 	}
 
 	// Logs failures of a lookup-and-mark chain instead of losing them.
@@ -380,6 +395,13 @@ Copyright 2026, SentaiBrad
 		(?<id>[0-9]+)
 		\b
 	`;
+
+	// The Steam game or package a string names, as a match: {type: "app" or
+	// "sub", id}, or null when it names neither.
+	function steamMatchIn(s) {
+		const {app, sub} = parseStringForSteamId(s);
+		return app ? {type: "app", id: app} : sub ? {type: "sub", id: sub} : null;
+	}
 
 	// Parses a string and tries to extract the app id or the sub id.
 	function parseStringForSteamId(s) {
@@ -572,7 +594,7 @@ Copyright 2026, SentaiBrad
 		ruleCounts.set(rule, found);
 	}
 
-	const scanStats = {count: 0, total_ms: 0, slowest_ms: 0, last: null};
+	const scanStats = {count: 0, total_ms: 0, slowest_ms: 0};
 
 	// The state of one item as shown in the debug view: a marking class (for
 	// the colored dot) and a short description.
@@ -627,6 +649,18 @@ Copyright 2026, SentaiBrad
 		return now - cached > steamDataMaxAge;
 	}
 
+	// The JSON a request answered with; some managers hand it over as text.
+	// undefined when there's none to read (or no response at all).
+	function responseJson(response) {
+		const json = response?.response;
+		if (json && typeof json !== "string") return json;
+		try {
+			return JSON.parse(response?.responseText ?? "");
+		} catch {
+			return undefined;
+		}
+	}
+
 	function fetchSteamData() {
 		return new Promise((resolve, reject) => {
 			function handleError(response) {
@@ -645,12 +679,7 @@ Copyright 2026, SentaiBrad
 						handleError(response);
 						return;
 					}
-					// Some managers hand JSON over as text.
-					let data = response.response;
-					if (typeof data === "string" || !data) {
-						try { data = JSON.parse(response.responseText); } catch { data = null; }
-					}
-					resolve(data);
+					resolve(responseJson(response));
 				},
 				onerror: handleError,
 				onabort: function() {
@@ -864,6 +893,12 @@ Copyright 2026, SentaiBrad
 		return normalized.split(" ").map((word, i) => (i > 0 && romanNumerals[word]) || word).join(" ");
 	}
 
+	// A title's comparison key without bracketed extras, with Greek letters
+	// spelled out and Roman numerals as digits.
+	function digitsKey(title) {
+		return romanToDigits(normalizeTitle(removeBrackets(spellGreek(title))));
+	}
+
 	// Trailing edition words, removed only as the last attempt.
 	const editionSuffix = /(\s+(definitive|ultimate|complete|deluxe|special|enhanced|anniversary|gold|premium|standard|digital deluxe|game of the year|goty|collectors|directors cut)(\s+edition)?|\s+(edition|remastered|remaster|hd|goty|se))+$/;
 	function removeEdition(normalized) {
@@ -879,7 +914,7 @@ Copyright 2026, SentaiBrad
 		seven: "7", eight: "8", nine: "9", ten: "10", eleven: "11", twelve: "12",
 	};
 	function wordSetKey(title) {
-		const words = romanToDigits(normalizeTitle(removeBrackets(spellGreek(title)))).replace(/\s+edition$/, "").split(" ");
+		const words = digitsKey(title).replace(/\s+edition$/, "").split(" ");
 		return words.map((word) => numberWords[word] ?? word).filter((word) => word && !["a", "an", "the"].includes(word)).sort().join(" ");
 	}
 
@@ -893,10 +928,10 @@ Copyright 2026, SentaiBrad
 		(t) => normalizeTitle(t),
 		(t) => normalizeTitle(spellGreek(t)),
 		(t) => normalizeTitle(removeBrackets(spellGreek(t))),
-		(t) => romanToDigits(normalizeTitle(removeBrackets(spellGreek(t)))),
-		(t) => romanToDigits(normalizeTitle(removeBrackets(spellGreek(t)))).replace(/\s+edition$/, ""),
+		digitsKey,
+		(t) => digitsKey(t).replace(/\s+edition$/, ""),
 		wordSetKey,
-		(t) => removeEdition(romanToDigits(normalizeTitle(removeBrackets(spellGreek(t))))),
+		(t) => removeEdition(digitsKey(t)),
 	];
 
 	// A store title without the edition at its end, as written, for searching:
@@ -1047,10 +1082,8 @@ Copyright 2026, SentaiBrad
 	async function searchSteamStore(term) {
 		const response = await steamGet("https://store.steampowered.com/search/results/?term=" + encodeURIComponent(searchTerm(term)) + "&json=1&cc=US&l=english", "json");
 		if (!response) return null;
-		let json = response.response;
-		if (typeof json === "string" || !json) {
-			try { json = JSON.parse(response.responseText); } catch { return null; }
-		}
+		const json = responseJson(response);
+		if (json === undefined) return null;
 		const decode = (text) => new DOMParser().parseFromString(text, "text/html").documentElement.textContent;
 		const candidates = [];
 		for (const item of json?.items ?? []) {
@@ -1083,11 +1116,7 @@ Copyright 2026, SentaiBrad
 		// package list; asking for package_groups alone returns an empty list.
 		const response = await steamGet("https://store.steampowered.com/api/appdetails?appids=" + appid + "&filters=basic,packages,package_groups&cc=us&l=english", "json");
 		if (!response) return null;
-		let json = response.response;
-		if (typeof json === "string" || !json) {
-			try { json = JSON.parse(response.responseText); } catch { json = null; }
-		}
-		const details = json?.[appid];
+		const details = responseJson(response)?.[appid];
 		if (!details?.success) {
 			debugLog.add("lookup", `app details for ${appid}: Steam answered success=${details?.success ?? "missing"}`);
 		}
@@ -1423,12 +1452,7 @@ Copyright 2026, SentaiBrad
 		const checked = await cachedLookup(`package-check:${id}`, `Package ${id}`, async () => {
 			const exists = async (url) => {
 				const response = await steamGet(url, "json");
-				if (!response) return null;
-				let json = response.response;
-				if (typeof json === "string" || !json) {
-					try { json = JSON.parse(response.responseText); } catch { json = null; }
-				}
-				return Boolean(json?.[id]?.success);
+				return response ? Boolean(responseJson(response)?.[id]?.success) : null;
 			};
 			const isPackage = await exists(`https://store.steampowered.com/api/packagedetails?packageids=${id}&cc=us`);
 			if (isPackage === null) return {result: null, cacheable: false};
@@ -1468,11 +1492,7 @@ Copyright 2026, SentaiBrad
 		return cachedLookup(`dlc-base:${id}`, `DLC ${id}`, async () => {
 			const response = await steamGet(`https://store.steampowered.com/api/appdetails?appids=${id}&filters=basic&cc=us`, "json");
 			if (!response) return {result: null, cacheable: false};
-			let json = response.response;
-			if (typeof json === "string" || !json) {
-				try { json = JSON.parse(response.responseText); } catch { json = null; }
-			}
-			const details = json?.[id];
+			const details = responseJson(response)?.[id];
 			const game = Number(details?.data?.fullgame?.appid);
 			if (!details?.success || details.data.type !== "dlc" || !game) {
 				debugLog.add("lookup", `DLC ${id}: Steam names no full game`);
@@ -1544,14 +1564,18 @@ Copyright 2026, SentaiBrad
 
 	// Clicking opens the Steam page in a background tab, like a middle-click,
 	// so the store page keeps focus.
-	function createSteamLink(appOrSub, id) {
-		const a = createSteamButton(steamUrl(appOrSub, id));
-		a.addEventListener("click", guard("Steam button", (ev) => {
+	function openInBackgroundTab(link, task) {
+		link.addEventListener("click", guard(task, (ev) => {
 			ev.stopPropagation();
 			if (!getSetting("background_tabs")) return;   // follow the link normally
 			ev.preventDefault();
-			GM_openInTab(a.href, {active: false});
+			GM_openInTab(link.href, {active: false});
 		}));
+	}
+
+	function createSteamLink(appOrSub, id) {
+		const a = createSteamButton(steamUrl(appOrSub, id));
+		openInBackgroundTab(a, "Steam button");
 		return a;
 	}
 
@@ -1643,14 +1667,8 @@ Copyright 2026, SentaiBrad
 			row.append(dot, name, tag);
 			if (found) {
 				row.href = steamUrl(member.type, member.id);
-				// Opens in a background tab, like a middle-click, so the store
-				// page keeps focus and the menu stays open.
-				row.addEventListener("click", guard("pack menu link", (ev) => {
-					ev.stopPropagation();
-					if (!getSetting("background_tabs")) return;   // follow the link normally
-					ev.preventDefault();
-					GM_openInTab(row.href, {active: false});
-				}));
+				// The click stops there, so the menu stays open.
+				openInBackgroundTab(row, "pack menu link");
 			}
 			menu.append(row);
 		}
@@ -1799,13 +1817,23 @@ Copyright 2026, SentaiBrad
 	// finds its markup changed while taking it over throws error #418.
 	function sortBundleCards(cardSelector) {
 		if (document.readyState !== "complete") return;
+		// Each list's layout is read once, not for every card in it.
+		const sortable = new Map();
 		for (const card of document.querySelectorAll(cardSelector)) {
 			const box = filterBox(card);
-			if (box.closest(carouselSelector) || !box.parentElement || !/flex|grid/.test(getComputedStyle(box.parentElement).display)) continue;
-			const has = (css) => card.classList.contains(css) || card.querySelector(`.${css}`);
-			const order = has("bh_wished") ? "1" : has("bh_owned") ? "3" : "2";
-			if (box.style.order !== order) box.style.order = order;
+			const list = box.parentElement;
+			if (box.closest(carouselSelector) || !list) continue;
+			if (!sortable.has(list)) sortable.set(list, /flex|grid/.test(getComputedStyle(list).display));
+			if (sortable.get(list)) setSortOrder(box, card);
 		}
+	}
+
+	// Gives `box` the CSS order for `card`'s marking (the card's own, or of
+	// something inside it): wishlisted 1, owned 3, anything else 2.
+	function setSortOrder(box, card) {
+		const has = (css) => card?.classList.contains(css) || card?.querySelector(`.${css}`);
+		const order = has("bh_wished") ? "1" : has("bh_owned") ? "3" : "2";
+		if (box.style.order !== order) box.style.order = order;
 	}
 
 	// A site's bundle cards, sorted as the page changes and as they're marked.
@@ -2270,11 +2298,7 @@ Copyright 2026, SentaiBrad
 		const page = await steamGet("https://store.steampowered.com/digitalgiftcards/", "text");
 		const country = /country_code(?:&quot;|")\s*:\s*(?:&quot;|")([A-Z]{2})/.exec(page?.responseText ?? "")?.[1];
 		const prices = await steamGet("https://store.steampowered.com/api/appdetails?appids=220&filters=price_overview", "json");
-		let json = prices?.response;
-		if (typeof json === "string" || !json) {
-			try { json = JSON.parse(prices?.responseText ?? ""); } catch { json = null; }
-		}
-		const currency = json?.["220"]?.data?.price_overview?.currency;
+		const currency = responseJson(prices)?.["220"]?.data?.price_overview?.currency;
 		if (!country && !currency) return;
 		GM_setValue(regionKey, {...savedRegion(), country: country ?? savedRegion().country, currency: currency ?? savedRegion().currency, steamTime: getUnixTimestamp()});
 		debugLog.add("region", `from Steam: ${country ?? "no country"}, ${currency ?? "no currency"}`);
@@ -2302,10 +2326,7 @@ Copyright 2026, SentaiBrad
 				responseType: "json",
 				timeout: steamRequestTimeoutMs,
 				onload: guard("region: IP lookup", (response) => {
-					let json = response.response;
-					if (typeof json === "string" || !json) {
-						try { json = JSON.parse(response.responseText); } catch { json = null; }
-					}
+					const json = responseJson(response);
 					// Only a real answer is saved: a country, and the state when it's the US.
 					if (response.status !== 200 || !/^[A-Z]{2}$/.test(json?.country_code ?? "")) {
 						debugLog.add("region", `IP lookup failed (HTTP ${response.status}); tried again on a later page`);
@@ -2476,9 +2497,8 @@ Copyright 2026, SentaiBrad
 
 				// The extractor gives a Steam address, or a match the site worked out
 				// itself (an edition: {type: "app", id, edition: true}).
-				const {app, sub} = typeof data === "object" ? {} : parseStringForSteamId(data);
-				if (app || sub || typeof data === "object") {
-					const match = typeof data === "object" ? data : app ? {type: "app", id: app} : {type: "sub", id: sub};
+				const match = typeof data === "object" ? data : steamMatchIn(data);
+				if (match) {
 					recordItem(itemNameExtractor(item) || (typeof data === "object" ? `${data.type} ${data.id}` : data), "Steam ID on the page", match);
 					itemsWithSteamId++;
 					applyMarking(closest, match);
@@ -2613,47 +2633,38 @@ Copyright 2026, SentaiBrad
 		};
 	}
 
-	// The products listed in a Fanatical product's own data (collections,
-	// 2-in-1s), as a pack. Resolves to null when it lists none.
-	function lookupFanaticalContents(slug, nested = false) {
-		return cachedLookup(`fanatical-contents:${slug}`, `Fanatical product ${slug}`, async () => {
+	// A saved lookup (see cachedLookup) made from a Fanatical product's own
+	// data, which is asked for the way its page asks (`api`: "products-group"
+	// or "pick-and-mix"). useData(data) resolves to the lookup's {result,
+	// cacheable, days}; a failed request is never saved.
+	function lookupFromFanaticalData(key, api, slug, description, useData) {
+		return cachedLookup(`${key}:${slug}`, description, async () => {
 			let data;
 			try {
 				requestCounts.fanatical++;
-				const response = await fetch(`/api/products-group/${encodeURIComponent(slug)}/en`);
+				const response = await fetch(`/api/${api}/${encodeURIComponent(slug)}/en`);
 				if (!response.ok) throw new Error(`HTTP ${response.status}`);
 				data = await response.json();
 			} catch (error) {
-				debugLog.add("lookup", `Fanatical product ${slug}: request failed (${error}), will retry next visit`);
+				debugLog.add("lookup", `${description}: request failed (${error}), will retry next visit`);
 				return {result: null, cacheable: false};
 			}
-			// A bundle can list itself among its games (the Van Helsing Anthology,
-			// with no Steam ID): looking that one up would wait on this lookup.
-			const products = (data?.bundles ?? []).flatMap((bundle) => bundle.games ?? []).filter((game) => game.slug !== slug).map(fanaticalProduct);
-			const pack = await packFromContents(products, nested);
-			const missing = countMissingMembers(pack);
-			debugLog.add("lookup", `Fanatical product ${slug}: ${pack?.members.length ?? 0} Steam games inside${missing ? `, ${missing} not found` : ""}`);
-			return {result: pack, cacheable: true, days: packSaveDays(pack)};
+			return useData(data);
 		});
 	}
 
-	// A pick-and-mix bundle's games, from its own data (products[]), as a
-	// pack. Resolves to null when it lists none.
-	function lookupFanaticalPickAndMix(slug, nested = false) {
-		return cachedLookup(`fanatical-pick-and-mix:${slug}`, `Fanatical pick-and-mix ${slug}`, async () => {
-			let data;
-			try {
-				requestCounts.fanatical++;
-				const response = await fetch(`/api/pick-and-mix/${encodeURIComponent(slug)}/en`);
-				if (!response.ok) throw new Error(`HTTP ${response.status}`);
-				data = await response.json();
-			} catch (error) {
-				debugLog.add("lookup", `Fanatical pick-and-mix ${slug}: request failed (${error}), will retry next visit`);
-				return {result: null, cacheable: false};
-			}
-			const pack = await packFromContents((data?.products ?? []).map(fanaticalProduct), nested);
+	// The products listed in a Fanatical product's own data (collections,
+	// 2-in-1s), as a pack; for a pick-and-mix bundle (`pickAndMix`), its games
+	// from its own data (products[]). Resolves to null when it lists none.
+	function lookupFanaticalContents(slug, nested = false, pickAndMix = false) {
+		const description = `Fanatical ${pickAndMix ? "pick-and-mix" : "product"} ${slug}`;
+		return lookupFromFanaticalData(pickAndMix ? "fanatical-pick-and-mix" : "fanatical-contents", pickAndMix ? "pick-and-mix" : "products-group", slug, description, async (data) => {
+			// A bundle can list itself among its games (the Van Helsing Anthology,
+			// with no Steam ID): looking that one up would wait on this lookup.
+			const products = pickAndMix ? data?.products ?? [] : (data?.bundles ?? []).flatMap((bundle) => bundle.games ?? []).filter((game) => game.slug !== slug);
+			const pack = await packFromContents(products.map(fanaticalProduct), nested);
 			const missing = countMissingMembers(pack);
-			debugLog.add("lookup", `Fanatical pick-and-mix ${slug}: ${pack?.members.length ?? 0} Steam games inside${missing ? `, ${missing} not found` : ""}`);
+			debugLog.add("lookup", `${description}: ${pack?.members.length ?? 0} Steam games inside${missing ? `, ${missing} not found` : ""}`);
 			return {result: pack, cacheable: true, days: packSaveDays(pack)};
 		});
 	}
@@ -2665,17 +2676,7 @@ Copyright 2026, SentaiBrad
 	// Edition" = app 1285190), so a name with edition words is marked as an
 	// edition of that game. Saved like any lookup; null when it has no match.
 	function lookupFanaticalProduct(slug) {
-		return cachedLookup(`fanatical-product:${slug}`, `Fanatical product ${slug}`, async () => {
-			let data;
-			try {
-				requestCounts.fanatical++;
-				const response = await fetch(`/api/products-group/${encodeURIComponent(slug)}/en`);
-				if (!response.ok) throw new Error(`HTTP ${response.status}`);
-				data = await response.json();
-			} catch (error) {
-				debugLog.add("lookup", `Fanatical product ${slug}: request failed (${error}), will retry next visit`);
-				return {result: null, cacheable: false};
-			}
+		return lookupFromFanaticalData("fanatical-product", "products-group", slug, `Fanatical product ${slug}`, async (data) => {
 			// Its name was already looked up, so only its Steam data counts here.
 			let match = await resolveProduct({...fanaticalProduct(data), name: ""});
 			// Any "… Edition" counts ("Settlers Edition"), except the standard one.
@@ -2869,6 +2870,17 @@ Copyright 2026, SentaiBrad
 		card.classList.add("bh_already_processed", "bh_keyshop_card");
 		markRegion(card, cover, title);
 		lookUpAndMark(card, name, source, (match) => markOnCover(card, cover, match));
+	}
+
+	// Marks every new card matching the CSS selector by its name (see
+	// markKeyShopCard). read(card) gives [cover, name, title]; a card without
+	// a cover or a name is left for a later scan. `rule` names the cards in
+	// the debug report.
+	function markCardsByName(rule, selector, source, read) {
+		for (const card of newItems(rule, selector)) {
+			const [cover, name, title] = read(card);
+			if (cover && name) markKeyShopCard(card, cover, name, source, title);
+		}
 	}
 
 	// A site that redraws a cover (Kinguin's React gallery) can drop the
@@ -3315,6 +3327,8 @@ Copyright 2026, SentaiBrad
 		const walker = document.createTreeWalker(document.body, 4); // NodeFilter.SHOW_TEXT
 		const places = [];
 		for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+			// Most text is too short for a key: passed over before it's trimmed.
+			if (node.nodeValue.length < 17) continue;
 			const text = node.nodeValue.trim();
 			if (isKey(text) && node.parentElement) places.push([node.parentElement, text]);
 		}
@@ -3518,24 +3532,16 @@ Copyright 2026, SentaiBrad
 			// each with its own title and cover classes; both are marked.
 			document.body.classList.add("bh_basic_style");
 			function processDifmark() {
-				noteRule("Difmark product cards (.catalog-card__item)", document.querySelectorAll(".catalog-card__item").length);
-				for (const card of document.querySelectorAll(".catalog-card__item:not(.bh_already_processed)")) {
-					const cover = card.querySelector(".catalog-card__img, .product-card__link");
+				markCardsByName("Difmark product cards (.catalog-card__item)", ".catalog-card__item", "Difmark card title, looked up on Steam", (card) => {
 					const title = card.querySelector(".catalog-card__item-title, .product-card__title")?.textContent.trim() ?? "";
-					const name = bracketPlatformGameName(title);
-					if (!cover || !name) continue;
-					markKeyShopCard(card, cover, name, "Difmark card title, looked up on Steam", title);
-				}
+					return [card.querySelector(".catalog-card__img, .product-card__link"), bracketPlatformGameName(title), title];
+				});
 				// Home page cards: their own layout, with the price bar along the
 				// bottom of the cover, so the Steam button sits just above it.
-				noteRule("Difmark home page cards (.catalog-card__item-flex-wrap)", document.querySelectorAll(".catalog-card__item-flex-wrap").length);
-				for (const card of document.querySelectorAll(".catalog-card__item-flex-wrap:not(.bh_already_processed)")) {
-					const cover = card.querySelector(".catalog-card__img-wrap-container");
+				markCardsByName("Difmark home page cards (.catalog-card__item-flex-wrap)", ".catalog-card__item-flex-wrap", "Difmark home page card, looked up on Steam", (card) => {
 					const title = card.querySelector(".catalog-card__card-link")?.textContent.trim() ?? "";
-					const name = bracketPlatformGameName(title);
-					if (!cover || !name) continue;
-					markKeyShopCard(card, cover, name, "Difmark home page card, looked up on Steam", title);
-				}
+					return [card.querySelector(".catalog-card__img-wrap-container"), bracketPlatformGameName(title), title];
+				});
 				// A product page ("/en/buy-cheap-<game>-<number>"): its cover
 				// picture is named like its heading.
 				if (/\/buy-cheap-[^/]+-\d+$/.test(location.pathname)) {
@@ -3599,8 +3605,9 @@ Copyright 2026, SentaiBrad
 
 			function processEneba() {
 				// Product cards (store, search, home page rows)
-				noteRule("Eneba product links (a[title])", document.querySelectorAll("a[title][href]").length);
-				for (const link of document.querySelectorAll("a[title][href]")) {
+				const links = document.querySelectorAll("a[title][href]");
+				noteRule("Eneba product links (a[title])", links.length);
+				for (const link of links) {
 					if (link.closest(".bh_eneba_card.bh_already_processed")) continue;   // card already handled
 					const name = enebaGameName(link.title);
 					if (!name) continue;
@@ -3727,8 +3734,8 @@ Copyright 2026, SentaiBrad
 				if (!hookHadItsChance) return;
 				const url = pageDataUrl();
 				if (!url || fallbackRequested.has(url)) return;
-				const covers = [...document.querySelectorAll(`${fanaticalContent} img.img-full[srcset]`)].filter((img) => img.closest(productCardSelector));
-				if (!covers.length || covers.some((img) => fanaticalCoverMap.has(filenameFromURL(img.src)))) return;
+				const shown = [...covers].filter(([img]) => img.closest(productCardSelector));
+				if (!shown.length || shown.some(([, cover]) => fanaticalCoverMap.has(cover))) return;
 
 				fallbackRequested.add(url);
 				const before = fanaticalCoverMap.size;
@@ -3771,6 +3778,13 @@ Copyright 2026, SentaiBrad
 				(cover ?? card).append(link);
 			}
 
+			// Marks a card from its match: the frame and label where cardFrame
+			// says, the Steam button where placeSteamLink does.
+			function frameAndMark(card, match) {
+				makeCard(cardFrame(card));
+				markMatch(card, match, (link) => placeSteamLink(card, link));
+			}
+
 			const cardSelector = ".bundle-game-card, .bundle-product-card, .card, .HitCard, .CarouselCard, .header-content-container, .NewPickAndMixCard, .PickAndMixCard, .ProductHeader.container";
 			const bundleLinkSelector = "a[href*='/bundle/'], a[href*='/pick-and-mix/']";
 
@@ -3783,8 +3797,8 @@ Copyright 2026, SentaiBrad
 			// Products without a usable Steam ID: collections and 2-in-1s with no
 			// ID of their own, and package IDs that need checking on Steam.
 			function markProductsNeedingLookup() {
-				for (const img of document.querySelectorAll(`${fanaticalContent} img.img-full[srcset]`)) {
-					const product = fanaticalCoverMap.get(filenameFromURL(img.src));
+				for (const [img, cover] of covers) {
+					const product = fanaticalCoverMap.get(cover);
 					if (!product || usableSteamId(product)) continue;
 					const card = img.closest(cardSelector);
 					if (!card || card.classList.contains("bh_already_processed")) continue;
@@ -3797,9 +3811,7 @@ Copyright 2026, SentaiBrad
 						: "Fanatical product without a Steam ID: its contents, or its name looked up on Steam";
 					resolveProduct(fanaticalProduct(product)).then((match) => {
 						recordItem(product.name, source, match);
-						if (!match || !cardShows(card, picture)) return;
-						makeCard(cardFrame(card));
-						markMatch(card, match, (link) => placeSteamLink(card, link));
+						if (match && cardShows(card, picture)) frameAndMark(card, match);
 					}).catch(onLookupError(card, product.name, source));
 				}
 			}
@@ -3832,36 +3844,40 @@ Copyright 2026, SentaiBrad
 				card.classList.add("bh_already_processed");
 				const picture = cardPicture.get(card);
 				const source = "Fanatical bundle on a listing: the games inside it, from its product data";
-				const contents = kind === "pick-and-mix" ? (nested) => lookupFanaticalPickAndMix(slug, nested) : (nested) => lookupFanaticalContents(slug, nested);
+				const contents = (nested) => lookupFanaticalContents(slug, nested, kind === "pick-and-mix");
 				// A mystery bundle lists no games, and its name is no game.
 				resolveProduct({name: isNotAGame(name) ? "" : name, contents}).then((found) => {
 					const match = asBundle(found);
 					recordItem(name || slug, source, match);
-					if (!cardShows(card, picture)) return;
-					if (!match) {
-						card.classList.add("bh_nomatch");
-						filterCard(card);
-						return;
-					}
-					makeCard(cardFrame(card));
-					markMatch(card, match, (link) => placeSteamLink(card, link));
+					markListedCard(card, picture, match);
 				}).catch(onLookupError(card, name || slug, source));
+			}
+
+			// The end of a listed card's lookup: marked, or noted as unmatched for
+			// the filter; left alone when it shows another game by now.
+			function markListedCard(card, picture, match) {
+				if (!cardShows(card, picture)) return;
+				if (match) {
+					frameAndMark(card, match);
+					return;
+				}
+				card.classList.add("bh_nomatch");
+				filterCard(card);
 			}
 
 			function markListedProducts() {
 				if (pageDataUrl() || !hookHadItsChance) return;
-				for (const img of document.querySelectorAll(`${fanaticalContent} img.img-full[srcset]`)) {
-					const cover = filenameFromURL(img.src);
+				for (const [img, cover] of covers) {
 					if (fanaticalCoverMap.has(cover)) continue;
 					const card = img.closest(cardSelector);
 					if (!card || card.classList.contains("bh_already_processed")) continue;
+					const listed = fanaticalListedProducts.get(cover);
+					const name = listed?.name ?? (img.alt.startsWith("Product cover for ") ? img.alt.slice("Product cover for ".length).trim() : "");
 					if (card.querySelector(bundleLinkSelector)) {
-						markListedBundle(card, fanaticalListedProducts.get(cover)?.name ?? (img.alt.startsWith("Product cover for ") ? img.alt.slice("Product cover for ".length).trim() : ""));
+						markListedBundle(card, name);
 						continue;
 					}
-					const listed = fanaticalListedProducts.get(cover);
 					if (listed && listed.type !== "game" && listed.type !== "dlc") continue;
-					const name = listed?.name ?? (img.alt.startsWith("Product cover for ") ? img.alt.slice("Product cover for ".length).trim() : "");
 					if (!name) continue;
 					card.classList.add("bh_already_processed");
 					const picture = cardPicture.get(card);
@@ -3877,14 +3893,7 @@ Copyright 2026, SentaiBrad
 							}
 						}
 						recordItem(name, source, match);
-						if (!cardShows(card, picture)) return;
-						if (!match) {
-							card.classList.add("bh_nomatch");
-							filterCard(card);
-							return;
-						}
-						makeCard(cardFrame(card));
-						markMatch(card, match, (link) => placeSteamLink(card, link));
+						markListedCard(card, picture, match);
 					}).catch(onLookupError(card, name, source));
 				}
 			}
@@ -3896,7 +3905,7 @@ Copyright 2026, SentaiBrad
 			// that now shows another is forgotten and checked again, and an
 			// answer still on its way for the old one is dropped (cardShows).
 			const cardPicture = new WeakMap();
-			const pictureOf = (card) => filenameFromURL(card.querySelector("img.img-full[srcset]")?.src ?? "");
+			const pictureOf = (card) => covers.get(card.querySelector("img.img-full[srcset]")) ?? "";
 			const cardShows = (card, picture) => cardPicture.get(card) === picture;
 
 			function forgetSwappedCards() {
@@ -3922,19 +3931,24 @@ Copyright 2026, SentaiBrad
 					schedulePageFill();
 				}
 				// Cards about to be checked: the picture they're checked for.
-				for (const img of document.querySelectorAll(`${fanaticalContent} img.img-full[srcset]`)) {
+				for (const [img, cover] of covers) {
 					const card = img.closest(cardSelector);
-					if (card && !card.classList.contains("bh_already_processed")) cardPicture.set(card, filenameFromURL(img.src));
+					if (card && !card.classList.contains("bh_already_processed")) cardPicture.set(card, cover);
 				}
 			}
 
+			// The cover pictures in the page's content, each with its file name
+			// (the key to Fanatical's data), read once at the start of each scan.
+			let covers = new Map();
+
 			function scanPage() {
+				covers = new Map([...document.querySelectorAll(`${fanaticalContent} img.img-full[srcset]`)].map((img) => [img, filenameFromURL(img.src)]));
 				forgetSwappedCards();
 				markElements({
 					rootSelector: fanaticalContent,
 					itemSelector: "img.img-full[srcset]",
 					itemStringExtractor: (img) => {
-						const product = fanaticalCoverMap.get(filenameFromURL(img.src));
+						const product = fanaticalCoverMap.get(covers.get(img));
 						if (!usableSteamId(product)) {
 							return "";
 						}
@@ -3995,10 +4009,7 @@ Copyright 2026, SentaiBrad
 				for (const list of document.querySelectorAll("section.PickAndMixHits")) {
 					list.classList.add("bh_sorted");
 					for (const column of list.querySelectorAll(":scope > .fan-grid-container > *")) {
-						const card = column.querySelector(".PickAndMixCard, .NewPickAndMixCard");
-						const marked = (css) => card?.classList.contains(css) || card?.querySelector(`.${css}`);
-						const order = marked("bh_wished") ? "1" : marked("bh_owned") ? "3" : "2";
-						if (column.style.order !== order) column.style.order = order;
+						setSortOrder(column, column.querySelector(".PickAndMixCard, .NewPickAndMixCard"));
 					}
 				}
 			}
@@ -4097,14 +4108,10 @@ Copyright 2026, SentaiBrad
 			document.body.classList.add("bh_basic_style");
 			const cardSelector = ".card.product-box:not(.box-megamenu)";
 			function processGameSeal() {
-				noteRule("GameSeal product cards (.product-box, not in menus)", document.querySelectorAll(cardSelector).length);
-				for (const card of document.querySelectorAll(`${cardSelector}:not(.bh_already_processed)`)) {
-					const cover = card.querySelector(".product-image-wrapper");
+				markCardsByName("GameSeal product cards (.product-box, not in menus)", cardSelector, "GameSeal card title, looked up on Steam", (card) => {
 					const title = card.querySelector(".product-name")?.textContent.trim() ?? "";
-					const name = bracketPlatformGameName(title);
-					if (!cover || !name) continue;
-					markKeyShopCard(card, cover, name, "GameSeal card title, looked up on Steam", title);
-				}
+					return [card.querySelector(".product-image-wrapper"), bracketPlatformGameName(title), title];
+				});
 				// A product page: the name in its heading (hidden on narrow
 				// windows, still there), marked on the picture gallery.
 				const heading = document.querySelector(".product-detail-main h1.product-detail-name")?.textContent.trim() ?? "";
@@ -4146,14 +4153,10 @@ Copyright 2026, SentaiBrad
 			`);
 			// Listing tiles (name in an h2) and the home page's larger tiles (name in an h3).
 			function processGamivo() {
-				noteRule("Gamivo product tiles (app-product-tile, app-product-smart-tile)", document.querySelectorAll("app-product-tile, app-product-smart-tile").length);
-				for (const card of document.querySelectorAll("app-product-tile:not(.bh_already_processed), app-product-smart-tile:not(.bh_already_processed)")) {
-					const cover = card.querySelector("app-product-cover");
+				markCardsByName("Gamivo product tiles (app-product-tile, app-product-smart-tile)", "app-product-tile, app-product-smart-tile", "Gamivo tile title, looked up on Steam", (card) => {
 					const title = card.querySelector(".headline__name h2, .headline__name h3")?.textContent.trim() ?? "";
-					const name = keyShopGameName(title);
-					if (!cover || !name) continue;
-					markKeyShopCard(card, cover, name, "Gamivo tile title, looked up on Steam", title);
-				}
+					return [card.querySelector("app-product-cover"), keyShopGameName(title), title];
+				});
 				// A product page: the name in its heading, marked on its cover.
 				if (location.pathname.includes("/product/")) {
 					const title = document.querySelector(".product__header h1")?.textContent.trim() ?? "";
@@ -4164,16 +4167,10 @@ Copyright 2026, SentaiBrad
 				// the product), marked on their picture. Their titles end with the
 				// languages and the region, not the kind of key: "Baldur's Gate 3
 				// EN EU", "Warhammer 40,000: Rogue Trader EN/DE/FR/RU/ZH/ES Global".
-				const banners = document.querySelectorAll("app-daily-smart app-vertical-banner, app-monthly-smart app-vertical-banner");
-				noteRule("Gamivo SMART deals (app-vertical-banner in app-daily-smart, app-monthly-smart)", banners.length);
-				for (const banner of banners) {
-					if (banner.classList.contains("bh_already_processed")) continue;
-					const cover = banner.querySelector(".vertical-banner__slide");
+				markCardsByName("Gamivo SMART deals (app-vertical-banner in app-daily-smart, app-monthly-smart)", "app-daily-smart app-vertical-banner, app-monthly-smart app-vertical-banner", "Gamivo SMART deal title, looked up on Steam", (banner) => {
 					const title = banner.querySelector(".vertical-banner__title")?.textContent.replace(/\s+/g, " ").trim() ?? "";
-					const name = keyShopGameName(title) || bannerGameName(title);
-					if (!cover || !name) continue;
-					markKeyShopCard(banner, cover, name, "Gamivo SMART deal title, looked up on Steam", title);
-				}
+					return [banner.querySelector(".vertical-banner__slide"), keyShopGameName(title) || bannerGameName(title), title];
+				});
 			}
 			// Language codes at the end of a title, one or several: "EN", "EN/DE/FR".
 			const gamivoLanguage = "(EN|DE|FR|RU|ZH|ES|IT|PL|PT|BR|JA|JP|KO|TR|CS|NL|HU|SV|DA|FI|NO|AR|TH|UA|CN|TW)";
@@ -4207,14 +4204,10 @@ Copyright 2026, SentaiBrad
 				}
 			`);
 			function processGgDeals() {
-				noteRule("gg.deals game cards (.game-item[data-game-title])", document.querySelectorAll(".game-item[data-game-title]").length);
-				for (const card of document.querySelectorAll(".game-item[data-game-title]:not(.bh_already_processed)")) {
-					if (card.dataset.productType && !/^(game|dlc)$/i.test(card.dataset.productType)) continue;
-					const cover = card.querySelector(".game-image");
-					const name = card.dataset.gameTitle.trim();
-					if (!cover || !name) continue;
-					markKeyShopCard(card, cover, name, "gg.deals card, looked up on Steam");
-				}
+				markCardsByName("gg.deals game cards (.game-item[data-game-title])", ".game-item[data-game-title]", "gg.deals card, looked up on Steam", (card) => {
+					if (card.dataset.productType && !/^(game|dlc)$/i.test(card.dataset.productType)) return [];
+					return [card.querySelector(".game-image"), card.dataset.gameTitle.trim()];
+				});
 				// A game page: the game's name in its header box, marked on its
 				// cover; the Steam ID from the Steam reviews link beside it.
 				const header = document.querySelector(".game-header-box[data-game-title]");
@@ -4233,9 +4226,15 @@ Copyright 2026, SentaiBrad
 			// its picture's name or the link text. A game page's own game is marked
 			// on its cover (.img-container, picture named "PDP Game"), named by the h1.
 			document.body.classList.add("bh_basic_style");
+			// Each link's path is worked out once per scan: finding the cards asks
+			// for the same links' paths over and over.
+			let gamePaths = new Map();
 			const gamePath = (link) => {
-				const path = new URL(link.href, location.href).pathname;
-				return /^\/games\/[^/]+\/?$/.test(path) ? path : "";
+				if (!gamePaths.has(link)) {
+					const path = new URL(link.href, location.href).pathname;
+					gamePaths.set(link, /^\/games\/[^/]+\/?$/.test(path) ? path : "");
+				}
+				return gamePaths.get(link);
 			};
 			function cardFor(link, path) {
 				let card = link;
@@ -4290,6 +4289,7 @@ Copyright 2026, SentaiBrad
 				return box;
 			}
 			function processGmgStore() {
+				gamePaths = new Map();
 				const links = [...document.querySelectorAll('a[href*="/games/"]')].filter((link) => !link.closest("header, nav, footer, .bh_already_processed, #edition-list, .prod-edition-selector") && gamePath(link) && gamePath(link) !== location.pathname);
 				noteRule("Green Man Gaming game cards (blocks around one /games/ link)", links.length);
 				for (const link of links) {
@@ -4333,13 +4333,10 @@ Copyright 2026, SentaiBrad
 				if (Date.now() - steamButtonClickedAt < 500) ev.preventDefault();
 			}), true);
 			function processGmgBundle() {
-				noteRule("Green Man Gaming bundle games (figure.bundle-item)", document.querySelectorAll("figure.bundle-item").length);
-				for (const card of document.querySelectorAll("figure.bundle-item:not(.bh_already_processed)")) {
+				markCardsByName("Green Man Gaming bundle games (figure.bundle-item)", "figure.bundle-item", "Green Man Gaming bundle game, looked up on Steam", (card) => {
 					const cover = card.querySelector(".image");
-					const name = (card.querySelector(".game-title")?.textContent ?? cover?.querySelector("img")?.alt ?? "").trim();
-					if (!cover || !name) continue;
-					markKeyShopCard(card, cover, name, "Green Man Gaming bundle game, looked up on Steam");
-				}
+					return [cover, (card.querySelector(".game-title")?.textContent ?? cover?.querySelector("img")?.alt ?? "").trim()];
+				});
 			}
 			watchAllForChanges("body", processGmgBundle, 1000);
 			sortBundlesOf("figure.bundle-item");
@@ -4365,16 +4362,12 @@ Copyright 2026, SentaiBrad
 			}
 			// Card pictures are named "Buy <product> for <platform>".
 			const pictureName = (img) => img?.alt.match(/^Buy (.+) for .+$/)?.[1] ?? "";
-			const cardSelector = "a.pcard, a.relcard";
 			function processHrk() {
-				noteRule("HRK product cards (a.pcard, a.relcard)", document.querySelectorAll(cardSelector).length);
-				for (const card of document.querySelectorAll("a.pcard:not(.bh_already_processed), a.relcard:not(.bh_already_processed)")) {
+				markCardsByName("HRK product cards (a.pcard, a.relcard)", "a.pcard, a.relcard", "HRK card title, looked up on Steam", (card) => {
 					const cover = card.querySelector(".pcard__media, .relcard__media");
 					const title = (card.querySelector(".pcard__title")?.textContent ?? pictureName(cover?.querySelector("img[alt]"))).replace(/\s+/g, " ").trim();
-					const name = hrkGameName(title);
-					if (!cover || !name) continue;
-					markKeyShopCard(card, cover, name, "HRK card title, looked up on Steam", title);
-				}
+					return [cover, hrkGameName(title), title];
+				});
 				// A product page: the name in its heading, marked on the sidebar cover.
 				if (location.pathname.includes("/product/")) {
 					const title = (document.querySelector("h1.main_title")?.textContent ?? "").replace(/\s+/g, " ").trim();
@@ -4415,17 +4408,22 @@ Copyright 2026, SentaiBrad
 			// on Steam, and one named like a game would be marked as that game.
 			const bundleCardSelector = '[data-testid="bundle-item-card"]:not([data-bundle-type="books"])';
 			function processBundleCards() {
-				noteRule("Humble bundle cards ([data-testid=bundle-item-card], not books)", document.querySelectorAll(bundleCardSelector).length);
-				for (const card of document.querySelectorAll(`${bundleCardSelector}:not(.bh_already_processed)`)) {
+				for (const card of newItems("Humble bundle cards ([data-testid=bundle-item-card], not books)", bundleCardSelector)) {
 					const thumbnail = card.querySelector('[data-testid="product-thumbnail"]');
 					const name = thumbnail?.querySelector("img")?.alt?.trim();
 					if (!name) continue;   // the cover isn't there yet; the next scan tries again
-					card.classList.add("bh_already_processed");
-					lookUpAndMark(card, name, "Humble bundle card, looked up on Steam", (match) => {
-						makeCard(thumbnail);
-						markMatch(card, match, (link) => thumbnail.appendChild(link));
-					});
+					lookUpOnThumbnail(card, thumbnail, name, "Humble bundle card, looked up on Steam");
 				}
+			}
+
+			// Looks a card's name up on Steam and marks the card: the frame, label
+			// and Steam button go on its thumbnail.
+			function lookUpOnThumbnail(card, thumbnail, name, source) {
+				card.classList.add("bh_already_processed");
+				lookUpAndMark(card, name, source, (match) => {
+					makeCard(thumbnail);
+					markMatch(card, match, (link) => thumbnail.appendChild(link));
+				});
 			}
 
 			// The bundle lists ("/bundles", "/games", "/software"): each bundle's
@@ -4516,20 +4514,15 @@ Copyright 2026, SentaiBrad
 			// footer. Like bundle cards, each sits inside a button that opens
 			// Humble's game details.
 			function processChoiceCards() {
-				noteRule("Humble Choice cards ([data-testid=product-card])", document.querySelectorAll('[data-testid="product-card"]').length);
-				for (const card of document.querySelectorAll('[data-testid="product-card"]:not(.bh_already_processed)')) {
+				for (const card of newItems("Humble Choice cards ([data-testid=product-card])", '[data-testid="product-card"]')) {
 					// Bundles on the bundle lists use the same card (processBundleList).
 					if (card.querySelector(humbleBundleLink)) continue;
 					const thumbnail = card.querySelector('[data-testid="product-thumbnail"]');
 					const title = card.querySelector('[data-testid="product-card-footer"]')?.firstElementChild?.textContent.trim();
 					if (!thumbnail || !title) continue;
-					card.classList.add("bh_already_processed");
 					const name = choiceGameName(title);
-					if (!name) continue;
-					lookUpAndMark(card, name, "Humble Choice card, looked up on Steam", (match) => {
-						makeCard(thumbnail);
-						markMatch(card, match, (link) => thumbnail.appendChild(link));
-					});
+					if (name) lookUpOnThumbnail(card, thumbnail, name, "Humble Choice card, looked up on Steam");
+					else card.classList.add("bh_already_processed");
 				}
 			}
 
@@ -4720,8 +4713,7 @@ Copyright 2026, SentaiBrad
 				}
 			`);
 			function processItad() {
-				noteRule("IsThereAnyDeal rows (.row[data-gid])", document.querySelectorAll(".row[data-gid]").length);
-				for (const row of document.querySelectorAll(".row[data-gid]:not(.bh_already_processed)")) {
+				for (const row of newItems("IsThereAnyDeal rows (.row[data-gid])", ".row[data-gid]")) {
 					const title = row.querySelector(".title");
 					const name = title?.textContent.trim();
 					if (!name) continue;
@@ -4761,8 +4753,7 @@ Copyright 2026, SentaiBrad
 			`);
 
 			function processItchTiles() {
-				noteRule("itch.io tiles (.game_cell)", document.querySelectorAll(".game_cell").length);
-				for (const tile of document.querySelectorAll(".game_cell:not(.bh_already_processed)")) {
+				for (const tile of newItems("itch.io tiles (.game_cell)", ".game_cell")) {
 					const title = tile.querySelector(".game_title > a.title")?.textContent.replace(/[​-‍﻿]/g, "").trim();
 					if (!title) continue;
 					tile.classList.add("bh_already_processed");
@@ -4821,15 +4812,12 @@ Copyright 2026, SentaiBrad
 					if (!name) continue;
 					markKeyShopCard(card, cover, name, "Kinguin card title, looked up on Steam", title);
 				}
-				noteRule("Kinguin home page cards (a[data-testid*=-product-])", document.querySelectorAll('a[data-testid*="-product-"]').length);
-				for (const card of document.querySelectorAll('a[data-testid*="-product-"]:not(.bh_already_processed)')) {
+				markCardsByName("Kinguin home page cards (a[data-testid*=-product-])", 'a[data-testid*="-product-"]', "Kinguin home page card, looked up on Steam", (card) => {
 					const nameElem = card.querySelector('[data-testid="carousel-item-product-name"]');
 					const cover = nameElem?.parentElement?.previousElementSibling;
 					const title = nameElem?.textContent.trim() ?? "";
-					const name = keyShopGameName(title);
-					if (!cover?.querySelector("img") || !name) continue;
-					markKeyShopCard(card, cover, name, "Kinguin home page card, looked up on Steam", title);
-				}
+					return [cover?.querySelector("img") && cover, keyShopGameName(title), title];
+				});
 				// A product page ("/category/<number>/<name>"): its gallery's
 				// pictures are all named like the heading; marked on the gallery's
 				// window (.slider-frame). Before the gallery has loaded, a fade-in
@@ -4848,12 +4836,10 @@ Copyright 2026, SentaiBrad
 			// game's Steam page. Marked on the cover like the key shops' cards.
 			document.body.classList.add("bh_basic_style");
 			function processSgTools() {
-				noteRule("SGTools game cards (.game-card)", document.querySelectorAll(".game-card").length);
-				for (const card of document.querySelectorAll(".game-card:not(.bh_already_processed)")) {
+				for (const card of newItems("SGTools game cards (.game-card)", ".game-card")) {
 					const cover = card.querySelector(".game-card__cover");
-					const {app, sub} = parseStringForSteamId(card.querySelector(".game-card__cover-link")?.href ?? "");
-					if (!cover || !(app || sub)) continue;
-					const match = app ? {type: "app", id: app} : {type: "sub", id: sub};
+					const match = steamMatchIn(card.querySelector(".game-card__cover-link")?.href ?? "");
+					if (!cover || !match) continue;
 					card.classList.add("bh_already_processed");
 					recordItem(card.querySelector(".game-card__name")?.textContent.trim(), "Steam ID in the card's link", match);
 					markOnCover(card, cover, match);
@@ -4949,9 +4935,8 @@ Copyright 2026, SentaiBrad
 				noteRule("Tiltify game cards (links to Steam with a name)", cards.length);
 				for (const card of cards) {
 					if (card.classList.contains("bh_already_processed")) continue;
-					const {app, sub} = parseStringForSteamId(card.href);
-					if (!app && !sub) continue;
-					const match = app ? {type: "app", id: app} : {type: "sub", id: sub};
+					const match = steamMatchIn(card.href);
+					if (!match) continue;
 					card.classList.add("bh_already_processed");
 					recordItem(card.querySelector("p").textContent, "Steam ID in the card's link", match);
 					markOnCover(card, card, match);
@@ -5211,7 +5196,8 @@ Copyright 2026, SentaiBrad
 				$("#bar-owned").textContent = `${sets.ownedApps.size.toLocaleString()} owned`;
 				$("#bar-wished").textContent = `${sets.wishlist.size.toLocaleString()} wishlist`;
 				$("#bar-ignored").textContent = `${sets.ignoredApps.size.toLocaleString()} ignored`;
-				$("#bar-age").textContent = steamDataAge() ? `fetched ${steamDataAge() === "just now" ? "just now" : `${steamDataAge()} ago`}` : "never fetched";
+				const age = steamDataAge();
+				$("#bar-age").textContent = age ? `fetched ${age === "just now" ? "just now" : `${age} ago`}` : "never fetched";
 				$("#bar-signin").hidden = !steamLooksSignedOut;
 				$("#signin").hidden = !steamLooksSignedOut;
 				const filterMode = getSetting("filter");
@@ -5717,7 +5703,7 @@ Copyright 2026, SentaiBrad
 			value("Filter setting", `${getSetting("filter")}${getSetting("filter_ignored") ? ", also hide ignored" : ""}`);
 			value("Filter results", Object.entries(filterTally).map(([action, n]) => `${action} ${n}`).join("; ") || "nothing checked yet");
 			value("Processed elements", count(".bh_already_processed"));
-			value("Page watchers", activeMutationObservers.length);
+			value("Page watchers", pageWatchers);
 			value("Panel put back after the site removed it", debugState.panel_put_back);
 			value("Page scans", `${scanStats.count}, slowest ${scanStats.slowest_ms} ms, average ${scanStats.count ? Math.round(scanStats.total_ms / scanStats.count) : 0} ms`);
 			const duplicates = [...document.querySelectorAll(".bh_already_processed")].filter((el) => el.querySelectorAll(".bh_steamlink").length > 1).length;

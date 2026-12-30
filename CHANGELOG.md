@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.122
+
+- **Less work on every page scan; nothing you can see changes.** One page watcher per page now serves all of a site's scans (Fanatical had six, each reading every change the page made). Fanatical's scan reads its cover pictures once instead of four times. Key-shop card loops ask the page for their cards once instead of twice. Bundle sorting reads each list's layout once instead of per card. The Green Man Gaming store no longer re-reads the same links' addresses while finding its cards. The key finder skips short text without trimming it.
+- **Repeated code merged into shared helpers:** reading Steam's JSON answers (7 copies), Fanatical's data requests (3), the key-shop card loop (10 sites), Humble's card marking, Steam IDs in links, sort order, background-tab links and title comparison keys.
+
 ## 3.0.121
 
 - **Humble's bundle lists say they're checking.** A first visit looks up every game of every bundle on Steam (about 250 lookups on `/games`), which takes about a minute, and the cards showed nothing until then. Each bundle now shows a grey CHECKING band until its count is ready. Its games are looked up together instead of one after another, so the counts come in sooner. Later visits use the saved results.
