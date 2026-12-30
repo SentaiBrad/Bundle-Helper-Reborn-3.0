@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.117
+// @version         3.0.118
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://gg.deals/*
 // @match           *://isthereanydeal.com/*
@@ -1762,7 +1762,13 @@ Copyright 2026, SentaiBrad
 			noteMarked();
 		}
 		filterCard(element);
+		// A site's work after marking (Fanatical's pick-and-mix sorting): the
+		// page watchers skip the script's own changes, so they'd miss it.
+		// Once, shortly after a run of markings.
+		if (afterMarking && !afterMarkingSoon) afterMarkingSoon = setTimeout(guard("after marking", () => { afterMarkingSoon = null; afterMarking(); }), 300);
 	}
+	let afterMarking = null;
+	let afterMarkingSoon = null;
 
 	//////////////////////////////////////////////////
 	// Filter (setting "Cards to show"): hides listing cards by their marking.
@@ -3895,6 +3901,31 @@ Copyright 2026, SentaiBrad
 			}
 			redeemerRescan = processFanaticalKeys;
 			watchAllForChanges("body", processFanaticalKeys, 1000);
+
+			// Pick-and-mix pages: wishlisted games first, owned ones last, the
+			// rest between them in Fanatical's order. Fanatical lays its cards
+			// out in rows of two or three, each row its own flex box, so the
+			// rows are let go (display: contents) and their columns flow in
+			// the list itself, where CSS order sorts them. Nothing is moved in
+			// the page, which Fanatical's React draws. A card marked later
+			// moves when its marking arrives.
+			GM_addStyle(`
+				section.PickAndMixHits.bh_sorted { display: flex; flex-wrap: wrap; justify-content: center; margin: 0 -12px; }
+				section.PickAndMixHits.bh_sorted > .fan-grid-container { display: contents; }
+			`);
+			function sortPickAndMix() {
+				for (const list of document.querySelectorAll("section.PickAndMixHits")) {
+					list.classList.add("bh_sorted");
+					for (const column of list.querySelectorAll(":scope > .fan-grid-container > *")) {
+						const card = column.querySelector(".PickAndMixCard, .NewPickAndMixCard");
+						const marked = (css) => card?.classList.contains(css) || card?.querySelector(`.${css}`);
+						const order = marked("bh_wished") ? "1" : marked("bh_owned") ? "3" : "2";
+						if (column.style.order !== order) column.style.order = order;
+					}
+				}
+			}
+			watchAllForChanges("body", sortPickAndMix, 1000);
+			afterMarking = sortPickAndMix;
 
 			// The games on order pages and in the Product Library (the same
 			// items): whether you own them, on their covers. Steam games only.

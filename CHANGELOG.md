@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.118
+
+- **Fanatical pick-and-mix pages sort your games.** Wishlisted games go to the top, owned ones to the bottom, and the rest stay between them in Fanatical's order. It happens as the page loads; a game marked a moment later moves when its marking arrives. Only the layout changes (Fanatical's rows of cards become one flowing grid), so Add and the rest of the page work as before.
+
 ## 3.0.117
 
 - **Redeem and Copy on Kinguin, and on the other stores' key pages.** A revealed Steam key on any supported site without a key rule of its own (Kinguin's checkout and "View your product" window, and the other key shops') now gets Redeem and Copy under it, Redeem all with two keys or more, and an OWNED / WISHLIST / IGNORED / NOT OWNED badge by the game's name. A key is only used when its product says Steam ("Platform: Steam", "… PC Steam CD Key"), so console and other launchers' keys are never sent to Steam. Fanatical and Humble keep their own rules.
