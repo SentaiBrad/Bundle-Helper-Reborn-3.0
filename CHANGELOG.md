@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.119
+
+- **Bundle pages sort your games too.** As on Fanatical's pick-and-mix, wishlisted games go first and owned ones last, now on Fanatical's bundle pages, Humble bundles, IndieGala bundles, Digiphile collections, Green Man Gaming bundles and Tiltify's games collections (Jingle Jam). Each tier is sorted on its own, so tiers stay together. Only the order on screen changes; nothing is moved in the page. Store listings, search results and carousels keep the site's order.
+
 ## 3.0.118
 
 - **Fanatical pick-and-mix pages sort your games.** Wishlisted games go to the top, owned ones to the bottom, and the rest stay between them in Fanatical's order. It happens as the page loads; a game marked a moment later moves when its marking arrives. Only the layout changes (Fanatical's rows of cards become one flowing grid), so Add and the rest of the page work as before.

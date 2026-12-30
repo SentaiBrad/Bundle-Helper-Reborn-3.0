@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.118
+// @version         3.0.119
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://gg.deals/*
 // @match           *://isthereanydeal.com/*
@@ -1765,10 +1765,38 @@ Copyright 2026, SentaiBrad
 		// A site's work after marking (Fanatical's pick-and-mix sorting): the
 		// page watchers skip the script's own changes, so they'd miss it.
 		// Once, shortly after a run of markings.
-		if (afterMarking && !afterMarkingSoon) afterMarkingSoon = setTimeout(guard("after marking", () => { afterMarkingSoon = null; afterMarking(); }), 300);
+		if (afterMarking.length && !afterMarkingSoon) afterMarkingSoon = setTimeout(guard("after marking", () => { afterMarkingSoon = null; afterMarking.forEach((task) => task()); }), 300);
 	}
-	let afterMarking = null;
+	const afterMarking = [];
 	let afterMarkingSoon = null;
+
+	// Bundle and collection pages: wishlisted games first, owned ones last,
+	// the rest between them in the site's order. Each card's box (the one
+	// the filter hides) gets a CSS order inside its own list, so each tier
+	// is sorted on its own and nothing is moved in the page. A list that
+	// isn't a flex or grid layout can't be sorted that way and is left as
+	// it is, and so are carousels. Not on listings and search results (Brad,
+	// 2026-12-29: they "might play badly", as filtering did at first).
+	// Not before the page has loaded: a React page (Humble, Digiphile) that
+	// finds its markup changed while taking it over throws error #418.
+	function sortBundleCards(cardSelector) {
+		if (document.readyState !== "complete") return;
+		for (const card of document.querySelectorAll(cardSelector)) {
+			const box = filterBox(card);
+			if (box.closest(carouselSelector) || !box.parentElement || !/flex|grid/.test(getComputedStyle(box.parentElement).display)) continue;
+			const has = (css) => card.classList.contains(css) || card.querySelector(`.${css}`);
+			const order = has("bh_wished") ? "1" : has("bh_owned") ? "3" : "2";
+			if (box.style.order !== order) box.style.order = order;
+		}
+	}
+
+	// A site's bundle cards, sorted as the page changes and as they're marked.
+	function sortBundlesOf(cardSelector) {
+		const sort = () => sortBundleCards(cardSelector);
+		watchAllForChanges("body", sort, 1000);
+		afterMarking.push(sort);
+		if (document.readyState !== "complete") window.addEventListener("load", guard("bundle sort", sort), {once: true});
+	}
 
 	//////////////////////////////////////////////////
 	// Filter (setting "Cards to show"): hides listing cards by their marking.
@@ -3443,6 +3471,7 @@ Copyright 2026, SentaiBrad
 				}
 			}
 			watchAllForChanges("body", processDigiphile, 1000);
+			sortBundlesOf("div.group.bh_already_processed");
 		},
 		"difmark.com": function() {
 			// Catalog pages (Steam games, other launchers, DLC): product cards matched by name, "Factorio (PC)".
@@ -3925,7 +3954,9 @@ Copyright 2026, SentaiBrad
 				}
 			}
 			watchAllForChanges("body", sortPickAndMix, 1000);
-			afterMarking = sortPickAndMix;
+			afterMarking.push(sortPickAndMix);
+			// Bundle pages' games, each tier on its own.
+			sortBundlesOf(".bundle-game-card, .bundle-product-card");
 
 			// The games on order pages and in the Product Library (the same
 			// items): whether you own them, on their covers. Steam games only.
@@ -4262,6 +4293,7 @@ Copyright 2026, SentaiBrad
 				}
 			}
 			watchAllForChanges("body", processGmgBundle, 1000);
+			sortBundlesOf("figure.bundle-item");
 		},
 		"hrkgame.com": function() {
 			// Product pages (the game on its sidebar cover) and their card rows
@@ -4436,6 +4468,8 @@ Copyright 2026, SentaiBrad
 			};
 			processPage();
 			watchAllForChanges("body", processPage, 2000);
+			// Bundle pages' games, each tier on its own.
+			sortBundlesOf(bundleCardSelector);
 		},
 		"indiegala.com": function() {
 			// Store tiles and game pages: Steam app IDs in data-prod-id and the game
@@ -4518,6 +4552,7 @@ Copyright 2026, SentaiBrad
 					item.closest("figure")?.append(link);
 				},
 			});
+			sortBundlesOf(".bundle-page-tier-item-outer");
 			GM_addStyle(`
 				.header-search .results .results-item a,
 				.header-search .results .results-item .price .final-color-off {
@@ -4804,6 +4839,8 @@ Copyright 2026, SentaiBrad
 				});
 			}
 			watchAllForChanges("body", processTiltify, 1000);
+			// Its games collection, a bundle you get for donating.
+			sortBundlesOf('a.bh_already_processed[href*="store.steampowered.com/"]');
 		},
 	};
 
