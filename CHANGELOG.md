@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.121
+
+- **Humble's bundle lists say they're checking.** A first visit looks up every game of every bundle on Steam (about 250 lookups on `/games`), which takes about a minute, and the cards showed nothing until then. Each bundle now shows a grey CHECKING band until its count is ready. Its games are looked up together instead of one after another, so the counts come in sooner. Later visits use the saved results.
+- **Coupons aren't counted as games.** Humble puts discount coupons in some bundles ("… - 20% Off Coupon"); they made a bundle look bigger and less owned than it is ("Shoot for Team Rubicon": 21 items, 11 games).
+
 ## 3.0.120
 
 - **Lists of bundles show how many of each bundle's games you own.** On Fanatical's bundle lists (`/bundle/games`, `/bundle/all`, …) and Humble's (`/bundles`, `/games`, `/software`), each bundle's card gets the pack band: "OWNED 11/27 · WISH 3", and a grey "OWNED 0/25" when you own none of them. Its Steam button lists the games. Each game counts once, even when a bundle has it in several tiers. Fanatical's lists didn't mark bundles at all (the script took "games" in the address for a bundle's name), and pick-and-mix bundles are counted too. Humble's list shows no games, so each bundle's page is read once and its games looked up like on that page; the result is saved like any lookup. Mystery and book bundles are left alone.

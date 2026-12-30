@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.120
+// @version         3.0.121
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://gg.deals/*
 // @match           *://isthereanydeal.com/*
@@ -4448,13 +4448,17 @@ Copyright 2026, SentaiBrad
 						return {result: null, cacheable: false};
 					}
 					const page = new DOMParser().parseFromString(html, "text/html");
-					const names = [...new Set([...page.querySelectorAll(`${bundleCardSelector} [data-testid="product-thumbnail"] img`)].map((img) => img.alt.trim()).filter(Boolean))];
+					// Coupons ("… - 20% Off Coupon") and other things that aren't a
+					// game aren't counted. The games are looked up together, so a
+					// bundle doesn't wait on each in turn (Steam requests are still
+					// limited by "Requests at once").
+					const names = [...new Set([...page.querySelectorAll(`${bundleCardSelector} [data-testid="product-thumbnail"] img`)].map((img) => img.alt.trim()).filter(Boolean))].filter((name) => !isNotAGame(name) && !/\bcoupon\b/i.test(name));
+					const found = await Promise.all(names.map((name) => resolveName(name)));
 					const members = [];
-					for (const name of names) {
-						const found = await resolveName(name);
-						if (found?.type === "pack") members.push(...found.members);
-						else members.push(found ? {...found, name} : {type: "unknown", id: 0, name});
-					}
+					names.forEach((name, i) => {
+						if (found[i]?.type === "pack") members.push(...found[i].members);
+						else members.push(found[i] ? {...found[i], name} : {type: "unknown", id: 0, name});
+					});
 					const pack = members.length ? {type: "pack", members} : null;
 					const missing = countMissingMembers(pack);
 					debugLog.add("lookup", `Humble bundle ${path}: ${names.length} games inside${missing ? `, ${missing} not found on Steam` : ""}`);
@@ -4472,13 +4476,29 @@ Copyright 2026, SentaiBrad
 					card.classList.add("bh_already_processed");
 					const name = card.querySelector('[data-testid="product-card-footer"] a[data-testid="product-link"]')?.textContent.trim() || path;
 					const source = "Humble bundle on a list: the games on its page, looked up on Steam";
+					// A first visit looks up every game of every bundle on Steam,
+					// which takes a while: until its count is ready, a bundle shows
+					// a grey CHECKING band, so it doesn't look like nothing happened.
+					makeCard(thumbnail);
+					card.classList.add("bh_none", "bh_checking");
+					card.style.setProperty("--bh-label", JSON.stringify("CHECKING…"));
+					const stopChecking = () => {
+						card.classList.remove("bh_checking");
+						if (!markedMatches.has(card)) {
+							card.classList.remove("bh_none");
+							card.style.removeProperty("--bh-label");
+						}
+					};
 					lookupHumbleBundle(path).then((found) => {
 						const match = asBundle(found);
 						recordItem(name, source, match);
+						stopChecking();
 						if (!match) return;
-						makeCard(thumbnail);
 						markMatch(card, match, (button) => thumbnail.appendChild(button));
-					}).catch(onLookupError(card, name, source));
+					}).catch((error) => {
+						stopChecking();
+						onLookupError(card, name, source)(error);
+					});
 				}
 			}
 
