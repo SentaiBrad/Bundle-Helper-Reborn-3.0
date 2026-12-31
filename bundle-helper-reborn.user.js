@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.124
+// @version         3.0.125
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://gg.deals/*
 // @match           *://isthereanydeal.com/*
@@ -3355,6 +3355,18 @@ Copyright 2026, SentaiBrad
 				const headings = [...product.querySelectorAll("h1, h2, h3, h4")].filter((h) => !h.closest("bundle-helper"));
 				heading = headings.find((h) => keyTypeGameName(h.textContent.replace(/\s+/g, " ").trim())) ?? headings.filter((h) => h.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).pop() ?? headings[0] ?? null;
 				if (heading) break;
+				// No heading, but a link to Steam's activation page with the key
+				// (YuPlay's orders: "Discounty", "Activation code:", the key,
+				// "Redeem on Steam"): the box is the product, and its title is
+				// its largest text, not a label ("…:"), a link or the key.
+				if (product.querySelector('a[href*="store.steampowered.com/account/registerkey"]')) {
+					const texts = [...product.querySelectorAll("*")].filter((e) => {
+						const text = e.textContent.trim();
+						return !e.children.length && text && !isKey(text) && !text.endsWith(":") && !e.closest("a, button, bh-badge, .bh_redeem") && !box.contains(e);
+					});
+					heading = texts.reduce((best, e) => (!best || parseFloat(getComputedStyle(e).fontSize) > parseFloat(getComputedStyle(best).fontSize) ? e : best), null);
+					if (heading) break;
+				}
 			}
 			if (!product || !heading || !/\bsteam\b/i.test(product.textContent)) continue;
 			const title = heading.textContent.replace(/\s+/g, " ").trim();

@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.125
+
+- **Redeem and Copy on YuPlay's orders.** The key finder looked for the game's name in a heading, and YuPlay's order page has none ("Discounty", "Activation code:", the key, "Redeem on Steam"). A key next to a link to Steam's activation page is now found too: that link makes it certain it's a Steam key, and the product's largest text is its name. Redeem sends the key to Steam's own activation, never through YuPlay's button.
+
 ## 3.0.124
 
 - **YuPlay: the label is readable.** YuPlay's "Save up to 48%" badge sits in the picture's top-right corner, over the band's label ("WISHLIST", "OWNED"). On YuPlay the label now sits at the band's left end; the badge stays on top.
