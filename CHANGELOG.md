@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.127
+
+- **One way to redeem each key.** When a key gets Redeem, the store's own "Redeem on Steam" link for it (Fanatical's, YuPlay's) is hidden, so the page doesn't offer two. Switching the redeemer off in Settings brings the store's links back. Humble's own redeem button is left alone: it's Humble's, not a link to Steam.
+
 ## 3.0.126
 
 - **YuPlay: Redeem and Copy get their own line.** YuPlay shows the key and its "Redeem on Steam" link side by side, and the buttons were put between the two, squeezed in beside the key; after redeeming, the longer answer pushed YuPlay's link aside. When a key's box sits in a row like that, the buttons now go below the whole row.

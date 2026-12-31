@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.126
+// @version         3.0.127
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://gg.deals/*
 // @match           *://isthereanydeal.com/*
@@ -3138,6 +3138,7 @@ Copyright 2026, SentaiBrad
 			.bh_redeem_status[data-state="owned"] { color: #f0883e; }
 			.bh_redeem_status[data-state="error"] { color: #e5534b; }
 			.bh_redeem_status[data-state="wait"] { color: #d2a300; }
+			.bh_site_redeem_hidden { display: none !important; }
 		`);
 	}
 
@@ -3213,6 +3214,7 @@ Copyright 2026, SentaiBrad
 			status.className = "bh_redeem_status";
 			row.append(button, copy, status);
 			after.after(row);
+			hideSiteRedeemLinks(row, cleanKey);
 			const entry = {key: cleanKey, button, status, done: false};
 			redeemEntries.set(row, entry);
 			button.addEventListener("click", (event) => {
@@ -3310,6 +3312,30 @@ Copyright 2026, SentaiBrad
 		}
 		document.querySelectorAll(".bh_redeem").forEach((row) => row.remove());
 		redeemEntries.clear();
+		document.querySelectorAll(".bh_site_redeem_hidden").forEach((link) => link.classList.remove("bh_site_redeem_hidden"));
+	}
+
+	// The store's own "Redeem on Steam" link for a key that now has Redeem
+	// (Fanatical's, YuPlay's) is hidden, so the page offers one way to redeem
+	// it: a link to Steam's activation page with this key, or the only such
+	// link in the nearest box holding this key's buttons and no other key's.
+	// Switching the redeemer off shows them again (applyRedeemerSetting).
+	const steamActivationLink = 'a[href*="store.steampowered.com/account/registerkey"]';
+	function hideSiteRedeemLinks(row, key) {
+		addRedeemerStyle();
+		const hide = (link) => link.classList.add("bh_site_redeem_hidden");
+		for (const link of document.querySelectorAll(steamActivationLink)) {
+			if (new URL(link.href, location.href).searchParams.get("key")?.trim().toUpperCase() === key) hide(link);
+		}
+		let scope = row.parentElement;
+		for (let level = 0; scope && scope !== document.body && level < 5; level++, scope = scope.parentElement) {
+			if (scope.querySelectorAll(".bh_redeem:not(.bh_redeem_all)").length > 1) return;
+			const links = scope.querySelectorAll(steamActivationLink);
+			if (links.length) {
+				links.forEach(hide);
+				return;
+			}
+		}
 	}
 
 	// Revealed keys on any other site (Kinguin's checkout and key windows, and
