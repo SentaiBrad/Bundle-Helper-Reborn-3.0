@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.124
+
+- **YuPlay: the label is readable.** YuPlay's "Save up to 48%" badge sits in the picture's top-right corner, over the band's label ("WISHLIST", "OWNED"). On YuPlay the label now sits at the band's left end; the badge stays on top.
+
 ## 3.0.123
 
 - **YuPlay (yuplay.com) is supported.** The panel and the debug report run there, and the home page, store listings and product pages are marked: each product card by its name (YuPlay shows no Steam IDs), and a product page's own game on its cover. "+ Pre-Order Bonus" after a name is left out of the lookup, so it isn't counted as a second game.

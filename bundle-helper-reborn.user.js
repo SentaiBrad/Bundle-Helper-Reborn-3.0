@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.123
+// @version         3.0.124
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://gg.deals/*
 // @match           *://isthereanydeal.com/*
@@ -4964,7 +4964,11 @@ Copyright 2026, SentaiBrad
 			// or the "+" would make it a pack of two games. The cover box is
 			// .catalog-image-container. Checked 2026-12-31.
 			document.body.classList.add("bh_basic_style");
-			const yuplayGameName = (title) => bracketPlatformGameName(title.replace(/\s*\+\s*(digital\s+)?pre-?order\s+bonus.*$/i, "").trim());
+			// YuPlay's discount badge ("Save up to 48%") sits in the picture's
+			// top-right corner, over the band's right-aligned label: the label
+			// goes to the band's left end instead.
+			GM_addStyle(".catalog-image-container > bh-label { text-align: left; }");
+			const yuplayGameName =(title) => bracketPlatformGameName(title.replace(/\s*\+\s*(digital\s+)?pre-?order\s+bonus.*$/i, "").trim());
 			function processYuplay() {
 				markCardsByName("YuPlay product cards (article.catalog-item)", "article.catalog-item", "YuPlay card title, looked up on Steam", (card) => {
 					const title = (card.querySelector("img.catalog-item-image")?.alt || card.querySelector("a[title]")?.title || "").trim();
