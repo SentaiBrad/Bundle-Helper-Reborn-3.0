@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.122
+// @version         3.0.123
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://gg.deals/*
 // @match           *://isthereanydeal.com/*
@@ -46,6 +46,8 @@
 // @match           *://*.tiltify.com/*
 // @match           *://g2a.com/*
 // @match           *://www.g2a.com/*
+// @match           *://yuplay.com/*
+// @match           *://www.yuplay.com/*
 // @match           *://eneba.com/*
 // @match           *://www.eneba.com/*
 // @run-at          document-start
@@ -3420,6 +3422,7 @@ Copyright 2026, SentaiBrad
 		"steamgifts.com": {lists: "?", gamePage: "n/a", bundles: "n/a", pageFill: "n/a", region: "n/a"},
 		"steamground.com": {lists: "no", gamePage: "yes", bundles: "?", pageFill: "?", region: "?"},
 		"tiltify.com": {lists: "?", gamePage: "n/a", bundles: "yes", pageFill: "n/a", region: "n/a"},
+		"yuplay.com": {lists: "yes", gamePage: "yes", bundles: "n/a", pageFill: "no", region: "?"},
 	};
 
 	// One site's baseline, pageFill and region read from their own tables.
@@ -4952,6 +4955,31 @@ Copyright 2026, SentaiBrad
 			watchAllForChanges("body", processTiltify, 1000);
 			// Its games collection, a bundle you get for donating.
 			sortBundlesOf('a.bh_already_processed[href*="store.steampowered.com/"]');
+		},
+		"yuplay.com": function() {
+			// Listings and the home page: product cards (article.catalog-item)
+			// matched by name, no Steam IDs anywhere. The name is the cover
+			// picture's alt ("Enshrouded", "Arizona Sunshine® (PC)"); a pre-order
+			// bonus after it ("Danganronpa 2x2 + Pre-Order Bonus") is left out,
+			// or the "+" would make it a pack of two games. The cover box is
+			// .catalog-image-container. Checked 2026-12-31.
+			document.body.classList.add("bh_basic_style");
+			const yuplayGameName = (title) => bracketPlatformGameName(title.replace(/\s*\+\s*(digital\s+)?pre-?order\s+bonus.*$/i, "").trim());
+			function processYuplay() {
+				markCardsByName("YuPlay product cards (article.catalog-item)", "article.catalog-item", "YuPlay card title, looked up on Steam", (card) => {
+					const title = (card.querySelector("img.catalog-item-image")?.alt || card.querySelector("a[title]")?.title || "").trim();
+					return [card.querySelector(".catalog-image-container"), yuplayGameName(title), title];
+				});
+				// A product page ("/product/<name>/"): the name in its heading,
+				// marked on its cover picture.
+				if (location.pathname.startsWith("/product/")) {
+					const title = document.querySelector("h1.product-name")?.textContent.trim() ?? "";
+					const name = yuplayGameName(title);
+					const cover = gamePageCoverByTitle(title) ?? document.querySelector("img.catalog-item-image:not(article img)")?.parentElement;
+					if (name && cover) markGamePageCover(cover, name, "YuPlay page title, looked up on Steam", null, title);
+				}
+			}
+			watchAllForChanges("body", processYuplay, 1000);
 		},
 	};
 

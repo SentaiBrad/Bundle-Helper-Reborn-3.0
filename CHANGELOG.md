@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.123
+
+- **YuPlay (yuplay.com) is supported.** The panel and the debug report run there, and the home page, store listings and product pages are marked: each product card by its name (YuPlay shows no Steam IDs), and a product page's own game on its cover. "+ Pre-Order Bonus" after a name is left out of the lookup, so it isn't counted as a second game.
+
 ## 3.0.122
 
 - **Less work on every page scan; nothing you can see changes.** One page watcher per page now serves all of a site's scans (Fanatical had six, each reading every change the page made). Fanatical's scan reads its cover pictures once instead of four times. Key-shop card loops ask the page for their cards once instead of twice. Bundle sorting reads each list's layout once instead of per card. The Green Man Gaming store no longer re-reads the same links' addresses while finding its cards. The key finder skips short text without trimming it.
