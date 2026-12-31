@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.126
+
+- **YuPlay: Redeem and Copy get their own line.** YuPlay shows the key and its "Redeem on Steam" link side by side, and the buttons were put between the two, squeezed in beside the key; after redeeming, the longer answer pushed YuPlay's link aside. When a key's box sits in a row like that, the buttons now go below the whole row.
+
 ## 3.0.125
 
 - **Redeem and Copy on YuPlay's orders.** The key finder looked for the game's name in a heading, and YuPlay's order page has none ("Discounty", "Activation code:", the key, "Redeem on Steam"). A key next to a link to Steam's activation page is now found too: that link makes it certain it's a Steam key, and the product's largest text is its name. Redeem sends the key to Steam's own activation, never through YuPlay's button.

@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.125
+// @version         3.0.126
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://gg.deals/*
 // @match           *://isthereanydeal.com/*
@@ -3370,7 +3370,13 @@ Copyright 2026, SentaiBrad
 			}
 			if (!product || !heading || !/\bsteam\b/i.test(product.textContent)) continue;
 			const title = heading.textContent.replace(/\s+/g, " ").trim();
-			found.push({key, after: box, heading, title, name: keyShopGameName(title) || withoutRegions(title)});
+			// A key box in a row with things beside it (YuPlay's key and its
+			// "Redeem on Steam" link): the buttons go below the whole row, not
+			// squeezed into it between the two.
+			const row = box.parentElement;
+			const rowStyle = row && row !== product ? getComputedStyle(row) : null;
+			const after = rowStyle && /flex/.test(rowStyle.display) && !rowStyle.flexDirection.startsWith("column") ? row : box;
+			found.push({key, after, heading, title, name: keyShopGameName(title) || withoutRegions(title)});
 		}
 		return found;
 	}
