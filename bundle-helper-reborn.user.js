@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.129
+// @version         3.0.130
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://gg.deals/*
 // @match           *://isthereanydeal.com/*
@@ -46,6 +46,7 @@
 // @match           *://*.tiltify.com/*
 // @match           *://g2a.com/*
 // @match           *://www.g2a.com/*
+// @match           *://store.steampowered.com/app/*
 // @match           *://steampeek.hu/*
 // @match           *://www.steampeek.hu/*
 // @match           *://yuplay.com/*
@@ -6205,7 +6206,41 @@ Copyright 2026, SentaiBrad
 	// Each step runs on its own: if the panel can't be built, the Steam data
 	// is still fetched, marking still runs, and a plain notice offers the
 	// report instead.
+	// Steam's own game pages get only a light loader: no panel, no site rules,
+	// no region or key finder; just the marking of the SteamPeek list that
+	// Augmented Steam adds to "More like this" (section#steampeek, one
+	// li > a[href="/app/<id>/"] per game, drawn after the page has loaded).
+	// Never filtered (bh_key_item): there's no panel here to switch it off.
+	// The Steam button sits above the price bar along the link's bottom.
+	function startSteamStoreLoader() {
+		guard("start-up: styles", addMarkingStyles)();
+		guard("start-up: settings", applySettings)();
+		GM_addStyle("#steampeek li a.bh_card > .bh_cover_steamlink { bottom: 42px; }");
+		guard("start-up: Steam data", () => {
+			refreshSteamDataIfOld().catch(steamRefreshFailed);
+		})();
+		function markSteamPeek() {
+			// The entry's own link, not the Steam button put inside it.
+			for (const link of document.querySelectorAll('#steampeek li > a[href*="/app/"]:not(.bh_already_processed):not(.bh_steamlink)')) {
+				const match = steamMatchIn(link.getAttribute("href"));
+				const card = link.closest("li");
+				if (!match || !card) continue;
+				link.classList.add("bh_already_processed");
+				card.classList.add("bh_key_item");
+				recordItem(link.querySelector("img")?.alt.replace(/\s+banner$/, "") || `app ${match.id}`, "SteamPeek list (Augmented Steam), its Steam ID", match);
+				markOnCover(card, link, match);
+			}
+		}
+		const start = () => watchAllForChanges("body", markSteamPeek, 1000);
+		if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, {once: true});
+		else start();
+	}
+
 	function main() {
+		if (location.hostname === "store.steampowered.com") {
+			startSteamStoreLoader();
+			return;
+		}
 		guard("start-up: styles", addMarkingStyles)();
 		guard("start-up: settings", applySettings)();
 		guard("start-up: Steam data", () => {

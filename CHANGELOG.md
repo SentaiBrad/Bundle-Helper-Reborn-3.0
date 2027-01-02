@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.130
+
+- **Augmented Steam's SteamPeek list is marked on Steam's game pages.** Augmented Steam adds a SteamPeek box to "More like this" on each game's page; its games are now marked owned, wishlisted or ignored, with a Steam button, from the Steam ID in each link. On Steam's own pages the script loads only this: no panel, no other marking, no region or key lookups, and nothing is hidden by the filter.
+
 ## 3.0.129
 
 - **SteamPeek (steampeek.hu) is supported.** Its similar-game lists are marked: the game asked about and every similar game (ads among them), each by the Steam ID SteamPeek gives it, so there are no name lookups. The frame, label and Steam button go on each game's screenshot.
