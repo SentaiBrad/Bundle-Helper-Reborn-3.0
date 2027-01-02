@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.128
+// @version         3.0.129
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://gg.deals/*
 // @match           *://isthereanydeal.com/*
@@ -46,6 +46,8 @@
 // @match           *://*.tiltify.com/*
 // @match           *://g2a.com/*
 // @match           *://www.g2a.com/*
+// @match           *://steampeek.hu/*
+// @match           *://www.steampeek.hu/*
 // @match           *://yuplay.com/*
 // @match           *://www.yuplay.com/*
 // @match           *://eneba.com/*
@@ -3467,6 +3469,7 @@ Copyright 2026, SentaiBrad
 		"steamground.com": {lists: "no", gamePage: "yes", bundles: "?", pageFill: "?", region: "?"},
 		"tiltify.com": {lists: "?", gamePage: "n/a", bundles: "yes", pageFill: "n/a", region: "n/a"},
 		"yuplay.com": {lists: "yes", gamePage: "yes", bundles: "n/a", pageFill: "no", region: "?"},
+		"steampeek.hu": {lists: "yes", gamePage: "yes", bundles: "n/a", pageFill: "n/a", region: "n/a"},
 	};
 
 	// One site's baseline, pageFill and region read from their own tables.
@@ -5013,6 +5016,29 @@ Copyright 2026, SentaiBrad
 			watchAllForChanges("body", processTiltify, 1000);
 			// Its games collection, a bundle you get for donating.
 			sortBundlesOf('a.bh_already_processed[href*="store.steampowered.com/"]');
+		},
+		"steampeek.hu": function() {
+			// Similar-game lists ("/?appid=<id>"): every game is an
+			// article.lister_item_cont with its Steam ID in data-appid (the game
+			// asked about first, then its similar games, ads among them).
+			// Marked on its screenshot slider (.lister_item_thumb_slider), with
+			// the Steam button there. Checked 2027-01-01.
+			document.body.classList.add("bh_basic_style");
+			// The screenshot is drawn on top of the slider after everything
+			// else in it, so the frame and label are lifted above it.
+			GM_addStyle(".lister_item_thumb_slider > bh-frame, .lister_item_thumb_slider > bh-label { z-index: 3 !important; }");
+			function processSteamPeek() {
+				for (const card of newItems("SteamPeek games (article.lister_item_cont[data-appid])", "article.lister_item_cont[data-appid]")) {
+					const id = Number(card.dataset.appid);
+					const cover = card.querySelector(".lister_item_thumb_slider");
+					if (!id || !cover) continue;
+					card.classList.add("bh_already_processed");
+					const match = {type: "app", id};
+					recordItem(card.dataset.appname ?? `app ${id}`, "SteamPeek's own Steam ID (data-appid)", match);
+					markOnCover(card, cover, match);
+				}
+			}
+			watchAllForChanges("body", processSteamPeek, 1000);
 		},
 		"yuplay.com": function() {
 			// Listings and the home page: product cards (article.catalog-item)

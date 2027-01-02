@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.129
+
+- **SteamPeek (steampeek.hu) is supported.** Its similar-game lists are marked: the game asked about and every similar game (ads among them), each by the Steam ID SteamPeek gives it, so there are no name lookups. The frame, label and Steam button go on each game's screenshot.
+
 ## 3.0.128
 
 - **Fanatical pick-and-mix: a game's details open under it again.** Since the sorting (3.0.118), clicking a game opened Fanatical's details box at the top of the list and scrolled the page up to it. The box now takes the clicked game's place in the sort and the full width, so it opens right under that game.
