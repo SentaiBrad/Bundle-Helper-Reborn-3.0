@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.128
+
+- **Fanatical pick-and-mix: a game's details open under it again.** Since the sorting (3.0.118), clicking a game opened Fanatical's details box at the top of the list and scrolled the page up to it. The box now takes the clicked game's place in the sort and the full width, so it opens right under that game.
+
 ## 3.0.127
 
 - **One way to redeem each key.** When a key gets Redeem, the store's own "Redeem on Steam" link for it (Fanatical's, YuPlay's) is hidden, so the page doesn't offer two. Switching the redeemer off in Settings brings the store's links back. Humble's own redeem button is left alone: it's Humble's, not a link to Steam.

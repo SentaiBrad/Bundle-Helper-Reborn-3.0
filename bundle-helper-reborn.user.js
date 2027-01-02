@@ -2,7 +2,7 @@
 // @name            Bundle Helper Reborn 3.0
 // @namespace       https://github.com/SentaiBrad/
 // @author          SentaiBrad
-// @version         3.0.127
+// @version         3.0.128
 // @description     Marks the Steam games you own, have wishlisted or ignored on bundle and game store sites (Humble Bundle, Fanatical, Eneba and more), including packs and bundles, with a Steam button on each game.
 // @match           *://gg.deals/*
 // @match           *://isthereanydeal.com/*
@@ -4051,10 +4051,24 @@ Copyright 2026, SentaiBrad
 			GM_addStyle(`
 				section.PickAndMixHits.bh_sorted { display: flex; flex-wrap: wrap; justify-content: center; margin: 0 -12px; }
 				section.PickAndMixHits.bh_sorted > .fan-grid-container { display: contents; }
+				/* Fanatical's game details (the box a click on a game opens) go in
+				   after the clicked game's row. With the rows let go they'd have no
+				   order of their own and land at the top of the list, and Fanatical
+				   would scroll up to them: they take the clicked game's order and
+				   the whole width, so they open under that game as before. */
+				section.PickAndMixHits.bh_sorted > :not(.fan-grid-container) { order: var(--bh-details-order, 2); flex-basis: 100%; }
 			`);
 			function sortPickAndMix() {
 				for (const list of document.querySelectorAll("section.PickAndMixHits")) {
 					list.classList.add("bh_sorted");
+					// The clicked game's order, set before Fanatical opens its details.
+					if (!list.dataset.bhDetails) {
+						list.dataset.bhDetails = "1";
+						list.addEventListener("click", (event) => {
+							const column = event.target instanceof Element ? event.target.closest(".fan-grid-container > *") : null;
+							if (column && list.contains(column)) list.style.setProperty("--bh-details-order", column.style.order || "2");
+						}, true);
+					}
 					for (const column of list.querySelectorAll(":scope > .fan-grid-container > *")) {
 						setSortOrder(column, column.querySelector(".PickAndMixCard, .NewPickAndMixCard"));
 					}
